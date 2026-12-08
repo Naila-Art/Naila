@@ -10,9 +10,9 @@ interface EditorialManifestoProps {
 }
 
 const SLOT_IMAGES: Record<1 | 2 | 3, [string, string]> = {
-  1: ["/assets/hero/hero-1.jpg?v=3", "/assets/hero/hero-4.jpg?v=3"],
-  2: ["/assets/hero/hero-3.jpg?v=3", "/assets/hero/hero-2.jpg?v=3"],
-  3: ["/assets/hero/hero-2.jpg?v=3", "/assets/hero/hero-1.jpg?v=3"],
+  1: ["/assets/hero/hero-1.webp?v=4", "/assets/hero/hero-4.webp?v=4"],
+  2: ["/assets/hero/hero-3.webp?v=4", "/assets/hero/hero-2.webp?v=4"],
+  3: ["/assets/hero/hero-2.webp?v=4", "/assets/hero/hero-1.webp?v=4"],
 };
 
 function lerp(a: number, b: number, t: number) {
@@ -93,7 +93,7 @@ export default function EditorialManifesto({
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/assets/props/silver-balloons.png" alt="" loading="lazy" decoding="async" />
+            <img src="/assets/props/silver-balloons.webp" alt="" loading="lazy" decoding="async" />
           </div>
           <div
             className={styles.propEnvelope}
@@ -103,7 +103,7 @@ export default function EditorialManifesto({
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/assets/props/white-envelope.png" alt="" loading="lazy" decoding="async" />
+            <img src="/assets/props/white-envelope.webp" alt="" loading="lazy" decoding="async" />
           </div>
         </div>
 

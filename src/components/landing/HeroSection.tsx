@@ -11,9 +11,9 @@ import { localeHref } from "@/lib/locale";
 
 // Hero backdrop: the Barakah door reveal plays once, eases to a stop on the
 // open nave, then settles into a calm still of that exact frame.
-const HERO_REVEAL_VIDEO = "/assets/hero/hero-reveal.mp4?v=1";
-const HERO_REVEAL_START = "/assets/hero/hero-reveal-start.jpg?v=1";
-const HERO_REVEAL_END = "/assets/hero/hero-reveal-end.jpg?v=1";
+const HERO_REVEAL_VIDEO = "/assets/hero/hero-reveal.mp4?v=2";
+const HERO_REVEAL_START = "/assets/hero/hero-reveal-start.webp?v=2";
+const HERO_REVEAL_END = "/assets/hero/hero-reveal-end.webp?v=2";
 // Seconds before the end where playback starts decelerating.
 const REVEAL_EASE_WINDOW = 1.2;
 const REVEAL_MIN_RATE = 0.12;
@@ -21,12 +21,29 @@ const REVEAL_MIN_RATE = 0.12;
 function HeroRevealBackdrop({ play }: { play: boolean }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [settled, setSettled] = useState(false);
+  // Skip the video entirely on reduced motion / data-saver / 2G connections.
+  const [skipVideo, setSkipVideo] = useState(false);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setSkipVideo(true);
+      setSettled(true);
+      return;
+    }
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    if (
+      conn?.saveData ||
+      conn?.effectiveType === "slow-2g" ||
+      conn?.effectiveType === "2g"
+    ) {
+      setSkipVideo(true);
       setSettled(true);
       return;
     }
@@ -81,11 +98,11 @@ function HeroRevealBackdrop({ play }: { play: boolean }) {
       <video
         ref={videoRef}
         className={`${styles.heroRevealMedia} ${styles.heroRevealVideo}`}
-        src={HERO_REVEAL_VIDEO}
+        src={play && !skipVideo ? HERO_REVEAL_VIDEO : undefined}
         poster={HERO_REVEAL_START}
         muted
         playsInline
-        preload="auto"
+        preload="metadata"
       />
       <div className={styles.heroRevealWash} />
     </div>

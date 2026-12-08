@@ -279,7 +279,7 @@ export default function SwitchNarrative({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/assets/props/gold-wax-seal.png"
+                  src="/assets/props/gold-wax-seal.webp"
                   alt=""
                   loading="lazy"
                   decoding="async"
@@ -308,7 +308,7 @@ export default function SwitchNarrative({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/assets/props/burgundy-bow.png"
+                  src="/assets/props/burgundy-bow.webp"
                   alt=""
                   loading="lazy"
                   decoding="async"
@@ -337,7 +337,7 @@ export default function SwitchNarrative({
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/assets/props/gardenia-sprig.png"
+                  src="/assets/props/gardenia-sprig.webp"
                   alt=""
                   loading="lazy"
                   decoding="async"

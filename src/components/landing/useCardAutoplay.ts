@@ -19,6 +19,7 @@ interface CardEntry {
 interface NetworkInformationLike {
   saveData?: boolean;
   effectiveType?: string;
+  downlink?: number;
 }
 
 const entries = new Map<Element, CardEntry>();
@@ -27,7 +28,30 @@ let reconcileTimer: number | null = null;
 let listenersAttached = false;
 
 const IO_THRESHOLDS = [0, 0.2, 0.4, 0.6, 0.8, 0.95];
-const RECONCILE_DELAY_MS = 160;
+const RECONCILE_DELAY_MS = 260;
+
+function getConnection(): NetworkInformationLike | undefined {
+  if (typeof navigator === "undefined") return undefined;
+  return (navigator as Navigator & { connection?: NetworkInformationLike })
+    .connection;
+}
+
+function isSlowConnection(): boolean {
+  const conn = getConnection();
+  if (!conn) return false;
+  if (
+    conn.saveData ||
+    conn.effectiveType === "slow-2g" ||
+    conn.effectiveType === "2g" ||
+    conn.effectiveType === "3g"
+  ) {
+    return true;
+  }
+  if (typeof conn.downlink === "number" && conn.downlink > 0 && conn.downlink < 2.5) {
+    return true;
+  }
+  return false;
+}
 
 function canAutoplay(): boolean {
   if (typeof window === "undefined" || typeof document === "undefined") {
@@ -37,8 +61,7 @@ function canAutoplay(): boolean {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     return false;
   }
-  const conn = (navigator as Navigator & { connection?: NetworkInformationLike })
-    .connection;
+  const conn = getConnection();
   if (conn?.saveData) return false;
   if (conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g") {
     return false;
@@ -47,11 +70,10 @@ function canAutoplay(): boolean {
 }
 
 function maxActiveSlots(): number {
+  if (isSlowConnection()) return 1;
   const w = window.innerWidth || 1024;
-  if (w < 640) return 1;
-  if (w < 1024) return 2;
-  if (w < 1280) return 3;
-  return 4;
+  if (w < 1024) return 1;
+  return 2;
 }
 
 function deactivateAll() {
@@ -82,10 +104,11 @@ function reconcile() {
   const isMobile = vw < 640;
   const minRatio = isMobile ? 0.45 : 0.35;
 
-  let candidates = Array.from(entries.entries()).filter(
-    ([, entry]) => entry.hovered || entry.ratio >= minRatio
+  const slowNet = isSlowConnection();
+  let candidates = Array.from(entries.entries()).filter(([, entry]) =>
+    slowNet ? entry.hovered : entry.hovered || entry.ratio >= minRatio
   );
-  if (isMobile && candidates.length === 0) {
+  if (!slowNet && isMobile && candidates.length === 0) {
     candidates = Array.from(entries.entries()).filter(
       ([, entry]) => entry.ratio >= 0.25
     );

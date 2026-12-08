@@ -243,7 +243,7 @@ export default function FeaturesBento({ copy }: FeaturesBentoProps) {
               {/* Scroll-rising, Rotating & Blooming Heirloom Gold Wedding Rings */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/assets/props/gold-rings.jpg"
+                src="/assets/props/gold-rings.webp"
                 alt=""
                 loading="lazy"
                 className={styles.bentoDomainRings}

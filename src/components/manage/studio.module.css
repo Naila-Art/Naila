@@ -5,7 +5,7 @@
    ============================================================================ */
 
 .shell {
-  --studio-photo: url("/hero/desktop-start.jpg");
+  --studio-photo: url("/hero/desktop-start.webp");
   position: relative;
   min-height: 100svh;
   background-color: var(--bg-noir);

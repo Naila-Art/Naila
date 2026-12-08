@@ -3,7 +3,7 @@ import { doorsCatalog, doorsCatalogMeta } from "./template-catalog";
 
 /**
  * Built-in curated collection + fallback CSS envelope template.
- * Admin-uploaded Google Flow templates (/admin/{key}/templates) appear first via listTemplates().
+ * Admin-uploaded Google Flow templates (/admin/templates) appear first via listTemplates().
  */
 export const builtInTemplates: Template[] = [
   ...doorsCatalog,
@@ -12,7 +12,7 @@ export const builtInTemplates: Template[] = [
     name: "Ivory Wax Seal",
     category: "wedding",
     style: "stationery",
-    posterUrl: "/hero/desktop-start.jpg",
+    posterUrl: "/hero/desktop-start.webp",
     theme: {
       background: "#fcf7ed",
       surface: "#fffaf1",

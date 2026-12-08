@@ -199,7 +199,7 @@ function ShowcaseCard({
                 loop
                 playsInline
                 autoPlay
-                preload="auto"
+                preload="metadata"
                 disablePictureInPicture
                 disableRemotePlayback
                 aria-hidden="true"

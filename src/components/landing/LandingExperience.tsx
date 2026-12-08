@@ -31,10 +31,10 @@ interface LandingExperienceProps {
 }
 
 const SAMPLE_MAT_PALETTES = [
-  { matColor: "#f3ecdf", inkColor: "#2f241b", poster: "/hero/desktop-start.jpg" },
-  { matColor: "#141f2c", inkColor: "#1d2c42", poster: "/showcase/amalfi-end.jpg" },
-  { matColor: "#f7e87a", inkColor: "#2f241b", poster: "/showcase/gardenia-end.jpg" },
-  { matColor: "#f3ece1", inkColor: "#2f241b", poster: "/showcase/barakah-end.jpg" },
+  { matColor: "#f3ecdf", inkColor: "#2f241b", poster: "/hero/desktop-start.webp" },
+  { matColor: "#141f2c", inkColor: "#1d2c42", poster: "/showcase/amalfi-end.webp" },
+  { matColor: "#f7e87a", inkColor: "#2f241b", poster: "/showcase/gardenia-end.webp" },
+  { matColor: "#f3ece1", inkColor: "#2f241b", poster: "/showcase/barakah-end.webp" },
 ];
 
 const INITIAL_HANDOFF: FooterHandoffState = {
