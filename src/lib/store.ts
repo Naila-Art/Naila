@@ -5,6 +5,7 @@ import { db, type Collection } from "./db";
 import { builtInTemplates } from "./templates";
 import { BUILT_IN_MUSIC, DEFAULT_TEMPLATE_MUSIC } from "./music-catalog";
 import { withDefaults, type Pricing } from "./pricing";
+import { withBooksDefaults, type BooksConfig, type EntryInput, type LedgerEntry } from "./books";
 import { SAMPLES, isSampleSlug } from "./samples";
 import type {
   AdminUser,
@@ -704,4 +705,39 @@ export function getStoredSiteSettings(): Promise<StoredSiteSettings | null> {
 export async function saveSiteSettings(settings: StoredSiteSettings): Promise<StoredSiteSettings> {
   await put("settings", "siteSettings", settings);
   return settings;
+}
+
+// ---------------------------------------------------------------------------
+// Company books (src/lib/books.ts)
+// ---------------------------------------------------------------------------
+
+export async function listLedger(): Promise<LedgerEntry[]> {
+  return (await db().list<LedgerEntry>("ledger")).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function addLedgerEntry(input: EntryInput, createdBy: string): Promise<LedgerEntry> {
+  const entry: LedgerEntry = { ...input, id: newId("led"), createdBy, createdAt: new Date().toISOString() };
+  await put("ledger", entry.id, entry);
+  return entry;
+}
+
+export async function updateLedgerEntry(id: string, input: EntryInput): Promise<LedgerEntry | null> {
+  const old = await one<LedgerEntry>("ledger", "id", id);
+  if (!old) return null;
+  const entry: LedgerEntry = { ...old, ...input, transcript: input.transcript ?? old.transcript, source: old.source, updatedAt: new Date().toISOString() };
+  await put("ledger", id, entry);
+  return entry;
+}
+
+export async function deleteLedgerEntry(id: string): Promise<boolean> {
+  return (await db().remove("ledger", "id", id)) > 0;
+}
+
+export async function getBooksConfig(): Promise<BooksConfig> {
+  return withBooksDefaults(await one<Partial<BooksConfig>>("settings", "id", "books"));
+}
+
+export async function saveBooksConfig(config: BooksConfig): Promise<BooksConfig> {
+  await put("settings", "books", { id: "books", ...config });
+  return config;
 }

@@ -1,3 +1,4 @@
+import { books } from "./admin-copy/books";
 import { common } from "./admin-copy/common";
 import { finance } from "./admin-copy/finance";
 import { home } from "./admin-copy/home";
@@ -34,12 +35,12 @@ export const adminDict = {
   ar: {
     common: common.ar, shell: shell.ar, login: login.ar, home: home.ar, meta: meta.ar, pager: pager.ar, team: team.ar,
     settings: settings.ar, payments: payments.ar, pricing: pricing.ar, templates: templates.ar, music: music.ar,
-    orders: orders.ar, finance: finance.ar,
+    orders: orders.ar, finance: finance.ar, books: books.ar,
   },
   en: {
     common: common.en, shell: shell.en, login: login.en, home: home.en, meta: meta.en, pager: pager.en, team: team.en,
     settings: settings.en, payments: payments.en, pricing: pricing.en, templates: templates.en, music: music.en,
-    orders: orders.en, finance: finance.en,
+    orders: orders.en, finance: finance.en, books: books.en,
   },
 };
 

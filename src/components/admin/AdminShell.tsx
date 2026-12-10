@@ -12,6 +12,7 @@ const LINKS: { href: string; label: keyof AdminDict["shell"]["links"]; icon: Ico
   { href: "/admin", label: "home", icon: "home" },
   { href: "/admin/orders", label: "orders", icon: "orders", badge: true },
   { href: "/admin/finance", label: "finance", icon: "chart" },
+  { href: "/admin/books", label: "books", icon: "wallet" },
   { href: "/admin/payments", label: "payments", icon: "card" },
   { href: "/admin/pricing", label: "pricing", icon: "tag" },
   { href: "/admin/templates", label: "templates", icon: "layout" },

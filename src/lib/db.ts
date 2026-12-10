@@ -23,7 +23,8 @@ export type Collection =
   | "change_requests"
   | "music"
   | "admins"
-  | "settings";
+  | "settings"
+  | "ledger";
 
 export interface Backend {
   list<T>(c: Collection): Promise<T[]>;
@@ -42,7 +43,7 @@ const asList = (v: string | string[]) => (Array.isArray(v) ? v : [v]);
 // ---------------------------------------------------------------------------
 
 const COLLECTIONS: readonly Collection[] = [
-  "events", "guests", "rsvps", "wishes", "views", "templates", "orders", "change_requests", "music", "admins", "settings",
+  "events", "guests", "rsvps", "wishes", "views", "templates", "orders", "change_requests", "music", "admins", "settings", "ledger",
 ];
 
 function postgres(url: string): Backend {
