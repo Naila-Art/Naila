@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { queueBooksSheetSync } from "@/lib/books-sheet";
 import { bad, readJson } from "@/lib/api";
 import { parseBooksConfig } from "@/lib/books";
 import { saveBooksConfig } from "@/lib/store";
@@ -10,5 +11,7 @@ export async function PUT(req: Request) {
   if (admin instanceof NextResponse) return admin;
   const parsed = parseBooksConfig((await readJson(req))?.config);
   if (!parsed.ok) return bad(parsed.error);
-  return NextResponse.json({ config: await saveBooksConfig(parsed.value) });
+  const config = await saveBooksConfig(parsed.value);
+  queueBooksSheetSync();
+  return NextResponse.json({ config });
 }
