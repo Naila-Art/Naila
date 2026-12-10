@@ -12,8 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 /** Dashboard sign-in. With no accounts yet, it creates the first one (needs the setup code). */
-export default async function LoginPage() {
-  if (await currentAdmin()) redirect("/admin");
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  // Only our own dashboard paths, so the link can't send people elsewhere after signing in.
+  const raw = (await searchParams).next ?? "";
+  const next = /^\/admin(\/[\w-]+)*$/.test(raw) && raw !== "/admin/login" ? raw : "/admin";
+  if (await currentAdmin()) redirect(next);
   const firstRun = (await listAdminUsers()).length === 0;
-  return <LoginForm firstRun={firstRun} />;
+  return <LoginForm firstRun={firstRun} next={next} />;
 }

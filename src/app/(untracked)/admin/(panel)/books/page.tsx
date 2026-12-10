@@ -20,7 +20,7 @@ export default async function BooksPage() {
           <h1>{t.books.pageTitle}</h1>
           <p className={b.hint}>{t.books.pageHint}</p>
         </div>
-        <Link href="/admin/books/add" className={b.btn}>
+        <Link href="/admin/record" className={b.btn}>
           <Icon name="mic" size={17} /> {t.books.addLink}
         </Link>
       </header>

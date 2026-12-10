@@ -7,7 +7,7 @@ import a from "./admin.module.css";
 import { UploadError, postJson } from "@/lib/upload-client";
 import { LangToggle, useAdmin } from "./AdminLang";
 
-export default function LoginForm({ firstRun }: { firstRun: boolean }) {
+export default function LoginForm({ firstRun, next = "/admin" }: { firstRun: boolean; next?: string }) {
   const router = useRouter();
   const { t, lang, dir } = useAdmin();
   const L = t.login;
@@ -31,7 +31,7 @@ export default function LoginForm({ firstRun }: { firstRun: boolean }) {
     try {
       if (firstRun) await postJson("/api/admin/setup", { code, name, email, password });
       else await postJson("/api/admin/login", { email, password });
-      router.replace("/admin");
+      router.replace(next);
       router.refresh();
     } catch (err) {
       setError(errors[err instanceof UploadError ? err.code : ""] ?? t.common.genericError);
