@@ -8,7 +8,36 @@ import styles from "./datetime.module.css";
  * with ص / م. Same look on every browser. Value: "YYYY-MM-DDTHH:mm" (or "YYYY-MM-DD" with dateOnly),
  * Cairo wall-clock time. Emits "" until every part is chosen.
  */
-const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const COPY = {
+  ar: {
+    months: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
+    date: "التاريخ",
+    dateTime: "التاريخ والساعة",
+    day: "اليوم",
+    month: "الشهر",
+    year: "السنة",
+    hour: "الساعة",
+    minute: "الدقيقة",
+    period: "الفترة",
+    amPm: "صباحاً أو مساءً",
+    am: "صباحاً",
+    pm: "مساءً",
+  },
+  en: {
+    months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    date: "Date",
+    dateTime: "Date and time",
+    day: "Day",
+    month: "Month",
+    year: "Year",
+    hour: "Hour",
+    minute: "Minute",
+    period: "Period",
+    amPm: "AM or PM",
+    am: "AM",
+    pm: "PM",
+  },
+};
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
 const pad = (n: number) => String(n).padStart(2, "0");
 const daysIn = (year: number, month: number) => new Date(Date.UTC(year || 2028, month || 1, 0)).getUTCDate();
@@ -41,12 +70,16 @@ export default function DateTimePicker({
   onChange,
   dateOnly = false,
   label,
+  lang = "ar",
 }: {
   value: string;
   onChange: (value: string) => void;
   dateOnly?: boolean;
   label?: string;
+  /** Language of the labels and month names (the admin dashboard passes its own). */
+  lang?: "ar" | "en";
 }) {
+  const c = COPY[lang];
   const [p, setP] = useState<Parts>(() => parse(value));
   const thisYear = new Date().getFullYear();
   const years = useMemo(() => [0, 1, 2, 3].map((i) => thisYear + i), [thisYear]);
@@ -73,10 +106,10 @@ export default function DateTimePicker({
   const days = Array.from({ length: daysIn(p.year, p.month) }, (_, i) => i + 1);
 
   return (
-    <div className={styles.picker} role="group" aria-label={label ?? (dateOnly ? "التاريخ" : "التاريخ والساعة")}>
+    <div className={styles.picker} role="group" aria-label={label ?? (dateOnly ? c.date : c.dateTime)}>
       <div className={styles.row}>
         <label className={styles.cell}>
-          <span>اليوم</span>
+          <span>{c.day}</span>
           <select value={p.day || ""} onChange={(e) => update({ day: Number(e.target.value) })}>
             <option value="">--</option>
             {days.map((d) => (
@@ -87,10 +120,10 @@ export default function DateTimePicker({
           </select>
         </label>
         <label className={`${styles.cell} ${styles.wideCell}`}>
-          <span>الشهر</span>
+          <span>{c.month}</span>
           <select value={p.month || ""} onChange={(e) => update({ month: Number(e.target.value) })}>
             <option value="">--</option>
-            {MONTHS.map((m, i) => (
+            {c.months.map((m, i) => (
               <option key={m} value={i + 1}>
                 {m}
               </option>
@@ -98,7 +131,7 @@ export default function DateTimePicker({
           </select>
         </label>
         <label className={styles.cell}>
-          <span>السنة</span>
+          <span>{c.year}</span>
           <select value={p.year || ""} onChange={(e) => update({ year: Number(e.target.value) })}>
             <option value="">--</option>
             {years.map((y) => (
@@ -113,7 +146,7 @@ export default function DateTimePicker({
       {!dateOnly && (
         <div className={styles.row}>
           <label className={styles.cell}>
-            <span>الساعة</span>
+            <span>{c.hour}</span>
             <select value={p.hour || ""} onChange={(e) => update({ hour: Number(e.target.value) })}>
               <option value="">--</option>
               {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
@@ -124,7 +157,7 @@ export default function DateTimePicker({
             </select>
           </label>
           <label className={styles.cell}>
-            <span>الدقيقة</span>
+            <span>{c.minute}</span>
             <select value={p.minute < 0 ? "" : p.minute} onChange={(e) => update({ minute: Number(e.target.value) })}>
               <option value="">--</option>
               {MINUTES.map((m) => (
@@ -135,13 +168,13 @@ export default function DateTimePicker({
             </select>
           </label>
           <div className={styles.cell}>
-            <span>الفترة</span>
-            <div className={styles.period} role="radiogroup" aria-label="صباحاً أو مساءً">
+            <span>{c.period}</span>
+            <div className={styles.period} role="radiogroup" aria-label={c.amPm}>
               <button type="button" role="radio" aria-checked={!p.pm} onClick={() => update({ pm: false })}>
-                صباحاً
+                {c.am}
               </button>
               <button type="button" role="radio" aria-checked={p.pm} onClick={() => update({ pm: true })}>
-                مساءً
+                {c.pm}
               </button>
             </div>
           </div>

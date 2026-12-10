@@ -5,24 +5,30 @@ import m from "../manage/manage.module.css";
 import a from "./admin.module.css";
 import type { PaymentMethodConfig } from "@/lib/types";
 import { UploadError, postJson } from "@/lib/upload-client";
+import { useAdmin } from "./AdminLang";
+import type { AdminDict } from "@/lib/admin-i18n";
 
-const PRESETS: { name: string; placeholder: string }[] = [
-  { name: "إنستاباي", placeholder: "name@instapay" },
-  { name: "فودافون كاش", placeholder: "010xxxxxxxx" },
-  { name: "أورانج كاش", placeholder: "012xxxxxxxx" },
-  { name: "اتصالات كاش", placeholder: "011xxxxxxxx" },
-  { name: "تحويل بنكي", placeholder: "رقم الحساب / IBAN + اسم البنك" },
+/** Preset names are saved as the method name, so they stay Arabic in the data whatever the dashboard language. */
+const presets = (t: AdminDict["payments"]) => [
+  { name: "إنستاباي", label: t.presets.instapay, placeholder: "name@instapay" },
+  { name: "فودافون كاش", label: t.presets.vodafone, placeholder: "010xxxxxxxx" },
+  { name: "أورانج كاش", label: t.presets.orange, placeholder: "012xxxxxxxx" },
+  { name: "اتصالات كاش", label: t.presets.etisalat, placeholder: "011xxxxxxxx" },
+  { name: "تحويل بنكي", label: t.presets.bank, placeholder: t.bankPlaceholder },
 ];
 
-function errorText(code: string): string {
+function errorText(t: AdminDict["payments"], code: string): string {
   const m = code.match(/^method_(\d+)_(name|account)$/);
-  if (m) return `الطريقة رقم ${m[1]}: ${m[2] === "name" ? "اكتب الاسم" : "اكتب الرقم أو الحساب اللي هيتحوّل عليه، أو اقفلها"}.`;
-  if (code === "one_card_method") return "مينفعش أكتر من طريقة فيزا.";
-  return "ماتحفظش. جرب تاني.";
+  if (m) return t.methodError(m[1], m[2] as "name" | "account");
+  if (code === "one_card_method") return t.oneCardMethod;
+  return t.saveFailed;
 }
 
 /** Payment methods the client can choose from, in this order. */
 export default function PaymentsAdmin({ initial, paymobReady }: { initial: PaymentMethodConfig[]; paymobReady: boolean }) {
+  const { t, lang, dir } = useAdmin();
+  const P = t.payments;
+  const PRESETS = presets(P);
   const [list, setList] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -48,67 +54,67 @@ export default function PaymentsAdmin({ initial, paymobReady }: { initial: Payme
       const { methods } = await postJson<{ methods: PaymentMethodConfig[] }>("/api/admin/payments", { methods: list }, "PUT");
       setList(methods);
       setSaved(methods);
-      setMsg({ ok: true, t: "اتحفظ. العملاء هيشوفوا الطرق المفتوحة بس." });
+      setMsg({ ok: true, t: P.saved });
     } catch (err) {
-      setMsg({ ok: false, t: errorText(err instanceof UploadError ? err.code : "") });
+      setMsg({ ok: false, t: errorText(P, err instanceof UploadError ? err.code : "") });
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <main className={`${m.page} ${a.wide}`} dir="rtl" lang="ar">
+    <main className={`${m.page} ${a.wide}`} dir={dir} lang={lang}>
       <header className={a.pageHead}>
-        <h1>طرق الدفع</h1>
+        <h1>{P.title}</h1>
       </header>
       <p className={m.hint}>
-        العميل بيختار طريقة من المفتوحة، يحوّل، ويرفع صورة التحويل. التحويل بيوصلك في الطلبات تحت &quot;مستني تأكيد&quot;.
+        {P.intro}
       </p>
 
       <div className={a.methods}>
         {list.map((pm, i) => (
           <section key={pm.id} className={m.panel} data-off={!pm.active}>
             <div className={m.panelHead}>
-              <h2>{pm.name || "طريقة جديدة"}</h2>
+              <h2>{pm.name || P.newMethod}</h2>
               <label className={m.checkRow}>
                 <input type="checkbox" checked={pm.active} onChange={(e) => set(i, { active: e.target.checked })} />
-                <span>{pm.active ? "مفتوحة" : "مقفولة"}</span>
+                <span>{pm.active ? P.open : P.closed}</span>
               </label>
             </div>
 
             {pm.kind === "card" ? (
               <p className={m.hint}>
-                الدفع بالفيزا / ميزة / أبل باي عن طريق باي موب.{" "}
+                {P.cardInfo}{" "}
                 {paymobReady ? (
-                  <span className={m.ok}>مفاتيح باي موب موجودة</span>
+                  <span className={m.ok}>{P.paymobReady}</span>
                 ) : (
-                  <span className={m.warn}>مش هتظهر للعميل لحد ما مفاتيح باي موب تتحط في الإعدادات.</span>
+                  <span className={m.warn}>{P.paymobMissing}</span>
                 )}
               </p>
             ) : (
               <>
                 <label className={m.field}>
-                  <span>الاسم اللي العميل هيشوفه</span>
+                  <span>{P.clientName}</span>
                   <input className={m.input} value={pm.name} maxLength={40} onChange={(e) => set(i, { name: e.target.value })} />
                 </label>
                 <label className={m.field}>
-                  <span>يحوّل على</span>
+                  <span>{P.transferTo}</span>
                   <input
                     className={m.input}
                     dir="ltr"
                     value={pm.account}
                     maxLength={120}
-                    placeholder={PRESETS.find((p) => p.name === pm.name)?.placeholder ?? "الرقم أو العنوان"}
+                    placeholder={PRESETS.find((p) => p.name === pm.name)?.placeholder ?? P.accountPlaceholder}
                     onChange={(e) => set(i, { account: e.target.value })}
                   />
                 </label>
                 <label className={m.field}>
-                  <span>تعليمات (اختياري)</span>
+                  <span>{P.instructions}</span>
                   <input
                     className={m.input}
                     value={pm.instructions ?? ""}
                     maxLength={300}
-                    placeholder="مثلاً: اكتب اسمك في ملاحظة التحويل"
+                    placeholder={P.instructionsPlaceholder}
                     onChange={(e) => set(i, { instructions: e.target.value || undefined })}
                   />
                 </label>
@@ -116,19 +122,19 @@ export default function PaymentsAdmin({ initial, paymobReady }: { initial: Payme
             )}
 
             <div className={m.inlineActions}>
-              <button type="button" className={m.secondary} disabled={i === 0} onClick={() => move(i, -1)} aria-label="لفوق">
+              <button type="button" className={m.secondary} disabled={i === 0} onClick={() => move(i, -1)} aria-label={P.up}>
                 ↑
               </button>
-              <button type="button" className={m.secondary} disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label="لتحت">
+              <button type="button" className={m.secondary} disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={P.down}>
                 ↓
               </button>
               {pm.kind === "transfer" && (
                 <button
                   type="button"
                   className={m.linkBtn}
-                  onClick={() => confirm(`تمسح "${pm.name || "الطريقة دي"}"؟`) && setList((l) => l.filter((_, j) => j !== i))}
+                  onClick={() => confirm(P.confirmDelete(pm.name || P.thisMethod)) && setList((l) => l.filter((_, j) => j !== i))}
                 >
-                  مسح
+                  {P.delete}
                 </button>
               )}
             </div>
@@ -137,15 +143,15 @@ export default function PaymentsAdmin({ initial, paymobReady }: { initial: Payme
       </div>
 
       <section className={m.panel}>
-        <h2>إضافة طريقة</h2>
+        <h2>{P.addTitle}</h2>
         <div className={m.inlineActions}>
           {PRESETS.filter((p) => !list.some((x) => x.name === p.name)).map((p) => (
             <button key={p.name} type="button" className={m.chip} onClick={() => add(p.name)}>
-              + {p.name}
+              + {p.label}
             </button>
           ))}
           <button type="button" className={m.chip} onClick={() => add()}>
-            + طريقة تانية
+            {P.addOther}
           </button>
         </div>
       </section>
@@ -154,11 +160,11 @@ export default function PaymentsAdmin({ initial, paymobReady }: { initial: Payme
         {msg && <p className={msg.ok ? m.ok : m.error}>{msg.t}</p>}
         <div className={m.inlineActions}>
           <button type="button" className={m.primary} disabled={!dirty || busy} onClick={save}>
-            {busy ? "بيتحفظ..." : dirty ? "حفظ" : "مافيش تغييرات"}
+            {busy ? P.saving : dirty ? P.save : P.noChanges}
           </button>
           {dirty && (
             <button type="button" className={m.secondary} onClick={() => setList(saved)}>
-              تراجع
+              {P.undo}
             </button>
           )}
         </div>

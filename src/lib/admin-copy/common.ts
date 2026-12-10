@@ -1,0 +1,46 @@
+import { section } from "./define";
+
+export const common = section(
+  {
+    switchLanguage: "تغيير اللغة إلى الإنجليزية",
+    genericError: "حصلت مشكلة. جرب تاني.",
+    locked: "محاولات غلط كتير. استنى 10 دقايق وجرب تاني.",
+    invalidCode: "كود الإعداد غلط.",
+    weakPassword: "الباسورد لازم يبقى 8 حروف أو أكتر.",
+    all: "الكل",
+    close: "اقفل",
+    category: { wedding: "فرح", engagement: "خطوبة", katb_kitab: "كتب كتاب" } as Record<string, string>,
+    badge: { featured: "مميز", popular: "الأكثر طلباً", new: "جديد" } as Record<string, string>,
+    uploadErrors: {
+      upload_missing: "الملف ماوصلش. جرب تاني.",
+      storage_rejected: "التخزين رفض الملف. جرب تاني.",
+      network: "النت فصل أثناء الرفع. جرب تاني.",
+      music_wrong_type: "الأغنية لازم تكون MP3 أو M4A.",
+      music_too_large: "الأغنية أكبر من 12 ميجا.",
+      proof_wrong_type: "صورة التحويل لازم تكون JPG أو PNG.",
+      proof_too_large: "الصورة أكبر من 6 ميجا.",
+      failed: "حصلت مشكلة. جرب تاني.",
+    } as Record<string, string>,
+  },
+  {
+    switchLanguage: "Switch language to Arabic",
+    genericError: "Something went wrong. Try again.",
+    locked: "Too many wrong attempts. Wait 10 minutes and try again.",
+    invalidCode: "The setup code is wrong.",
+    weakPassword: "The password must be at least 8 characters.",
+    all: "All",
+    close: "Close",
+    category: { wedding: "Wedding", engagement: "Engagement", katb_kitab: "Katb kitab" } as Record<string, string>,
+    badge: { featured: "Featured", popular: "Most popular", new: "New" } as Record<string, string>,
+    uploadErrors: {
+      upload_missing: "The file didn't arrive. Try again.",
+      storage_rejected: "Storage rejected the file. Try again.",
+      network: "The connection dropped during the upload. Try again.",
+      music_wrong_type: "The track must be an MP3 or M4A.",
+      music_too_large: "The track is larger than 12 MB.",
+      proof_wrong_type: "The transfer screenshot must be a JPG or PNG.",
+      proof_too_large: "The image is larger than 6 MB.",
+      failed: "Something went wrong. Try again.",
+    } as Record<string, string>,
+  },
+);

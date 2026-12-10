@@ -22,7 +22,9 @@ import { templateDisplayName } from "@/lib/templates";
 import { CATEGORY_COPY } from "@/components/store/storeCopy";
 import { MUSIC_MOODS, MUSIC_MOOD_LABELS, musicParts } from "@/lib/music-catalog";
 import type { Category, MusicMood, MusicTrack, Template } from "@/lib/types";
-import { UPLOAD_ERRORS, UploadError, contentTypeOf, postJson, putFile } from "@/lib/upload-client";
+import { UploadError, contentTypeOf, postJson, putFile } from "@/lib/upload-client";
+import { useAdmin } from "./AdminLang";
+import type { Lang } from "@/lib/types";
 
 interface Props {
   initialTracks: MusicTrack[];
@@ -33,14 +35,10 @@ interface Props {
 
 type AdminTab = "assignments" | "library";
 
-const CATEGORY_LABELS = CATEGORY_COPY.ar;
+const CATEGORY_FILTER: (Category | "all")[] = ["all", "wedding", "engagement", "katb_kitab"];
 
-const CATEGORY_FILTER: { id: Category | "all"; label: string }[] = [
-  { id: "all", label: CATEGORY_LABELS.all },
-  { id: "wedding", label: CATEGORY_LABELS.wedding },
-  { id: "engagement", label: CATEGORY_LABELS.engagement },
-  { id: "katb_kitab", label: CATEGORY_LABELS.katb_kitab },
-];
+/** Track name in the dashboard language; Arabic adds the Arabic title in front when there is one. */
+const trackLabel = (t: MusicTrack, lang: Lang) => (lang === "ar" && t.nameAr ? `${t.nameAr} — ${t.name}` : t.name);
 
 /** Renders grouped <optgroup> choices shared by template dropdowns and the bulk-assign bar. */
 function TrackSelectOptions({
@@ -52,25 +50,27 @@ function TrackSelectOptions({
   builtInByMood: { mood: MusicMood; tracks: MusicTrack[] }[];
   includeResetDefault?: boolean;
 }) {
+  const { t, lang } = useAdmin();
+  const M = t.music;
   return (
     <>
-      <option value="none">بدون موسيقى (دخول صامت)</option>
-      {includeResetDefault && <option value="__default__">إعادة للمقطوعة الافتراضية</option>}
+      <option value="none">{M.noMusic}</option>
+      {includeResetDefault && <option value="__default__">{M.resetDefault}</option>}
       {customTracks.length > 0 && (
-        <optgroup label="مختارات الاستوديو المرفوعة">
+        <optgroup label={M.customGroup}>
           {customTracks.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.nameAr ? `${t.nameAr} — ${t.name}` : t.name}
+              {trackLabel(t, lang)}
             </option>
           ))}
         </optgroup>
       )}
       {builtInByMood.map(({ mood, tracks }) =>
         tracks.length > 0 ? (
-          <optgroup key={mood} label={MUSIC_MOOD_LABELS[mood].ar}>
+          <optgroup key={mood} label={MUSIC_MOOD_LABELS[mood][lang]}>
             {tracks.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.nameAr ? `${t.nameAr} — ${t.name}` : t.name}
+                {trackLabel(t, lang)}
               </option>
             ))}
           </optgroup>
@@ -101,6 +101,10 @@ export default function MusicAdmin({
   initialAssignments,
   initialOverrides,
 }: Props) {
+  const { t, lang, dir } = useAdmin();
+  const M = t.music;
+  const otherLang: Lang = lang === "ar" ? "en" : "ar";
+  const otherDir = otherLang === "en" ? "ltr" : "rtl";
   const api = `/api/admin/music`;
 
   const [tab, setTab] = useState<AdminTab>("assignments");
@@ -221,11 +225,11 @@ export default function MusicAdmin({
     if (filteredTemplates.length === 0 || !bulkTrackId) return;
     const label =
       bulkTrackId === "__default__"
-        ? "المقطوعة الافتراضية لكل تصميم"
+        ? M.bulkDefaultLabel
         : bulkTrackId === "none"
-          ? "بدون موسيقى"
+          ? M.bulkNoMusicLabel
           : (trackById.get(bulkTrackId)?.name ?? bulkTrackId);
-    if (!confirm(`تطبيق "${label}" على ${filteredTemplates.length} تصميم؟`)) return;
+    if (!confirm(M.confirmBulk(label, filteredTemplates.length))) return;
 
     setBulkBusy(true);
     setBulkMsg("");
@@ -238,9 +242,9 @@ export default function MusicAdmin({
       );
       setAssignments(res.assignments);
       setOverrides(res.overrides);
-      setBulkMsg(`تم تحديث ${filteredTemplates.length} تصميم.`);
+      setBulkMsg(M.bulkDone(filteredTemplates.length));
     } catch {
-      setBulkMsg("مقدرناش نحفظ التحديث الجماعي. جرب تاني.");
+      setBulkMsg(M.bulkFailed);
     } finally {
       setBulkBusy(false);
     }
@@ -295,20 +299,20 @@ export default function MusicAdmin({
       setFile(null);
       form.reset();
     } catch (err) {
-      setError(UPLOAD_ERRORS[err instanceof UploadError ? err.code : "failed"] ?? UPLOAD_ERRORS.failed);
+      setError(t.common.uploadErrors[err instanceof UploadError ? err.code : "failed"] ?? t.common.uploadErrors.failed);
     } finally {
       setProgress(null);
     }
   }
 
-  async function remove(t: MusicTrack) {
-    if (!confirm(`تمسح "${t.name}"؟ أي تصميم مختارها هيرجع للافتراضي أو يبقى من غير موسيقى.`)) return;
-    const res = await fetch(`${api}?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
+  async function remove(tr: MusicTrack) {
+    if (!confirm(M.confirmRemove(tr.name))) return;
+    const res = await fetch(`${api}?id=${encodeURIComponent(tr.id)}`, { method: "DELETE" });
     if (res.ok) {
-      if (playingKey === t.id || nowPlayingMeta?.track.id === t.id) {
+      if (playingKey === tr.id || nowPlayingMeta?.track.id === tr.id) {
         stopPlayback();
       }
-      setTracks((list) => list.filter((x) => x.id !== t.id));
+      setTracks((list) => list.filter((x) => x.id !== tr.id));
       try {
         const refreshed = await fetch(api);
         if (refreshed.ok) {
@@ -323,11 +327,11 @@ export default function MusicAdmin({
     }
   }
 
-  const nowAr = nowPlayingMeta ? musicParts(nowPlayingMeta.track, "ar") : null;
-  const nowEn = nowPlayingMeta ? musicParts(nowPlayingMeta.track, "en") : null;
+  const nowMain = nowPlayingMeta ? musicParts(nowPlayingMeta.track, lang) : null;
+  const nowOther = nowPlayingMeta ? musicParts(nowPlayingMeta.track, otherLang) : null;
 
   return (
-    <main className={`${m.page} ${a.wide}`} dir="rtl" lang="ar">
+    <main className={`${m.page} ${a.wide}`} dir={dir} lang={lang}>
       <audio
         ref={audioRef}
         preload="none"
@@ -339,30 +343,28 @@ export default function MusicAdmin({
       />
 
       <header className={a.pageHead}>
-        <h1 className={a.musicStudioHeading}>استوديو الموسيقى</h1>
-        <p className={m.hint}>
-          تحكّم في المقطوعة الافتراضية لكل تصميم عند فتح الدعوة، أو ارفع ألحاناً جديدة إلى مكتبة نايلة مع نشر فوري على الموقع.
-        </p>
+        <h1 className={a.musicStudioHeading}>{M.title}</h1>
+        <p className={m.hint}>{M.intro}</p>
 
-        <div className={a.musicLedgerStrip} aria-label="ملخص المكتبة">
+        <div className={a.musicLedgerStrip} aria-label={M.summaryAria}>
           <div className={a.musicLedgerStat}>
             <strong>
               {assignedTemplateCount} / {templates.length}
             </strong>
-            <span>تصميم مرتبط بلحن</span>
+            <span>{M.statTemplates}</span>
           </div>
           <div className={a.musicLedgerStat}>
             <strong>{overrideCount}</strong>
-            <span>تخصيص مضاف</span>
+            <span>{M.statOverrides}</span>
           </div>
           <div className={a.musicLedgerStat}>
             <strong>{tracks.length}</strong>
-            <span>إجمالي المقطوعات</span>
+            <span>{M.statTracks}</span>
           </div>
         </div>
       </header>
 
-      <div className={a.musicTabs} role="tablist" aria-label="أقسام الموسيقى">
+      <div className={a.musicTabs} role="tablist" aria-label={M.tabsAria}>
         <button
           type="button"
           role="tab"
@@ -371,7 +373,7 @@ export default function MusicAdmin({
           onClick={() => setTab("assignments")}
         >
           <Disc3 size={15} strokeWidth={1.7} aria-hidden="true" />
-          <span>تعيين موسيقى التصاميم</span>
+          <span>{M.tabAssignments}</span>
           <span className={a.musicTabCount}>{templates.length}</span>
         </button>
         <button
@@ -382,25 +384,25 @@ export default function MusicAdmin({
           onClick={() => setTab("library")}
         >
           <Library size={15} strokeWidth={1.7} aria-hidden="true" />
-          <span>مكتبة الألحان</span>
+          <span>{M.tabLibrary}</span>
           <span className={a.musicTabCount}>{tracks.length}</span>
         </button>
       </div>
 
-      {nowPlayingMeta && nowAr && nowEn && (
-        <div className={a.musicNowPlaying} role="region" aria-label="قيد التشغيل الآن">
+      {nowPlayingMeta && nowMain && nowOther && (
+        <div className={a.musicNowPlaying} role="region" aria-label={M.nowPlayingRegion}>
           <button
             type="button"
             className={a.musicNowPlayBtn}
             onClick={stopPlayback}
-            aria-label="إيقاف الاستماع"
+            aria-label={M.stopListening}
           >
             <Pause size={15} strokeWidth={1.9} />
           </button>
           <div className={a.musicNowPlayInfo}>
             <div className={a.musicNowPlayEyebrow}>
               <AdminSoundBars />
-              <span>قيد الاستماع الآن</span>
+              <span>{M.nowListening}</span>
               {nowPlayingMeta.contextLabel && (
                 <>
                   <span>·</span>
@@ -409,10 +411,10 @@ export default function MusicAdmin({
               )}
             </div>
             <strong>
-              {nowAr.title}
-              <span className={a.musicNowPlayEn} dir="ltr">
+              {nowMain.title}
+              <span className={a.musicNowPlayEn} dir={otherDir}>
                 {" "}
-                — {nowEn.title}
+                — {nowOther.title}
               </span>
             </strong>
           </div>
@@ -435,32 +437,32 @@ export default function MusicAdmin({
                 className={a.musicSearchField}
                 value={tplQuery}
                 onChange={(e) => setTplQuery(e.target.value)}
-                placeholder="ابحث باسم التصميم أو المعرّف…"
-                aria-label="بحث في التصاميم"
+                placeholder={M.searchTemplatesPlaceholder}
+                aria-label={M.searchTemplatesAria}
               />
               {tplQuery && (
                 <button
                   type="button"
                   className={a.musicSearchClearBtn}
                   onClick={() => setTplQuery("")}
-                  aria-label="مسح البحث"
+                  aria-label={M.clearSearch}
                 >
                   <X size={13} strokeWidth={1.8} />
                 </button>
               )}
             </div>
 
-            <div className={a.musicIndexBar} role="group" aria-label="تصفية حسب المناسبة">
+            <div className={a.musicIndexBar} role="group" aria-label={M.filterOccasion}>
               {CATEGORY_FILTER.map((c) => (
                 <button
-                  key={c.id}
+                  key={c}
                   type="button"
                   className={a.musicIndexTab}
-                  aria-pressed={tplCat === c.id}
-                  onClick={() => setTplCat(c.id)}
+                  aria-pressed={tplCat === c}
+                  onClick={() => setTplCat(c)}
                 >
-                  <span>{c.label}</span>
-                  <span className={a.musicIndexCount}>{categoryCounts[c.id]}</span>
+                  <span>{CATEGORY_COPY[lang][c]}</span>
+                  <span className={a.musicIndexCount}>{categoryCounts[c]}</span>
                 </button>
               ))}
             </div>
@@ -469,7 +471,7 @@ export default function MusicAdmin({
           <div className={a.musicBulkBar}>
             <span className={a.musicBulkLabel}>
               <SlidersHorizontal size={15} strokeWidth={1.7} aria-hidden="true" />
-              <span>تحديث جماعي للمعروض:</span>
+              <span>{M.bulkLabel}</span>
             </span>
             <div className={a.selectWrap}>
               <select
@@ -477,7 +479,7 @@ export default function MusicAdmin({
                 value={bulkTrackId}
                 onChange={(e) => setBulkTrackId(e.target.value)}
                 disabled={bulkBusy}
-                aria-label="المقطوعة للتطبيق الجماعي"
+                aria-label={M.bulkSelectAria}
               >
                 <TrackSelectOptions customTracks={customTracks} builtInByMood={builtInByMood} includeResetDefault />
               </select>
@@ -489,7 +491,7 @@ export default function MusicAdmin({
               disabled={bulkBusy || filteredTemplates.length === 0}
               onClick={applyBulk}
             >
-              {bulkBusy ? "بيتحفظ..." : `تطبيق على ${filteredTemplates.length} تصميم`}
+              {bulkBusy ? M.saving : M.applyTo(filteredTemplates.length)}
             </button>
             {bulkMsg && <span className={a.assignStatus}>{bulkMsg}</span>}
           </div>
@@ -512,13 +514,13 @@ export default function MusicAdmin({
 
                   <div className={a.assignInfo}>
                     <div className={a.assignTitles}>
-                      <strong className={a.assignNameAr}>{templateDisplayName(tpl, "ar")}</strong>
-                      <span className={a.assignNameEn} dir="ltr">
-                        {templateDisplayName(tpl, "en")}
+                      <strong className={a.assignNameAr}>{templateDisplayName(tpl, lang)}</strong>
+                      <span className={a.assignNameEn} dir={otherDir}>
+                        {templateDisplayName(tpl, otherLang)}
                       </span>
                     </div>
                     <div className={a.assignMeta}>
-                      <span>{CATEGORY_LABELS[tpl.category]}</span>
+                      <span>{CATEGORY_COPY[lang][tpl.category]}</span>
                       <span aria-hidden="true">·</span>
                       <span dir="ltr">{tpl.id}</span>
                       <a
@@ -527,9 +529,9 @@ export default function MusicAdmin({
                         rel="noopener noreferrer"
                         className={a.assignPreviewLink}
                       >
-                        معاينة <ExternalLink size={12} strokeWidth={1.6} aria-hidden="true" />
+                        {M.preview} <ExternalLink size={12} strokeWidth={1.6} aria-hidden="true" />
                       </a>
-                      {isOverridden && <span className={a.musicCustomBadge}>مخصّص</span>}
+                      {isOverridden && <span className={a.musicCustomBadge}>{M.custom}</span>}
                     </div>
                   </div>
 
@@ -539,9 +541,9 @@ export default function MusicAdmin({
                       className={a.musicIconBtn}
                       data-playing={isPlaying}
                       disabled={!track}
-                      onClick={() => togglePlay(playKey, track, templateDisplayName(tpl, "ar"))}
-                      aria-label={isPlaying ? "إيقاف" : "تشغيل"}
-                      title={track ? track.name : "بدون موسيقى"}
+                      onClick={() => togglePlay(playKey, track, templateDisplayName(tpl, lang))}
+                      aria-label={isPlaying ? M.stop : M.play}
+                      title={track ? track.name : M.noMusicTitle}
                     >
                       {isPlaying ? <Pause size={15} strokeWidth={1.8} /> : <Play size={15} strokeWidth={1.8} />}
                     </button>
@@ -552,7 +554,7 @@ export default function MusicAdmin({
                         value={currentId}
                         onChange={(e) => assignTemplate(tpl.id, e.target.value)}
                         disabled={status === "saving"}
-                        aria-label={`موسيقى ${templateDisplayName(tpl, "ar")}`}
+                        aria-label={M.musicOf(templateDisplayName(tpl, lang))}
                       >
                         <TrackSelectOptions customTracks={customTracks} builtInByMood={builtInByMood} />
                       </select>
@@ -565,18 +567,18 @@ export default function MusicAdmin({
                         className={a.musicIconBtn}
                         onClick={() => assignTemplate(tpl.id, "__default__")}
                         disabled={status === "saving"}
-                        title="إعادة للافتراضي"
-                        aria-label="إعادة للافتراضي"
+                        title={M.resetToDefault}
+                        aria-label={M.resetToDefault}
                       >
                         <RotateCcw size={14} strokeWidth={1.7} />
                       </button>
                     )}
 
-                    {status === "saving" && <span className={a.assignStatus}>بيتحفظ...</span>}
-                    {status === "saved" && <span className={a.assignStatus}>اتحفظ ✓</span>}
+                    {status === "saving" && <span className={a.assignStatus}>{M.saving}</span>}
+                    {status === "saved" && <span className={a.assignStatus}>{M.saved}</span>}
                     {status === "error" && (
                       <span className={a.assignStatus} data-error="true">
-                        فشل الحفظ
+                        {M.saveFailed}
                       </span>
                     )}
                   </div>
@@ -595,12 +597,10 @@ export default function MusicAdmin({
                 <span className={a.musicPanelIcon} aria-hidden="true">
                   <Upload size={16} strokeWidth={1.6} />
                 </span>
-                <span>رفع مقطوعة جديدة للمكتبة</span>
+                <span>{M.uploadTitle}</span>
               </h2>
             </div>
-            <p className={m.hint}>
-              صيغ MP3 أو M4A بحد أقصى 12 ميجابايت مع التأكد من صلاحية الاستخدام التجاري. تظهر فور رفعها للتعيين أو لاختيار العملاء.
-            </p>
+            <p className={m.hint}>{M.uploadHint}</p>
 
             <label className={a.uploadDropzone} data-has-file={Boolean(file)}>
               <input
@@ -618,18 +618,16 @@ export default function MusicAdmin({
                 {file ? <FileMusic size={20} strokeWidth={1.6} /> : <Upload size={20} strokeWidth={1.6} />}
               </span>
               <span className={a.uploadDropText}>
-                <strong>{file ? file.name : "اختار ملف الصوت من جهازك"}</strong>
+                <strong>{file ? file.name : M.chooseFile}</strong>
                 <small>
-                  {file
-                    ? `${(file.size / 1024 / 1024).toFixed(2)} MB · اضغط لاستبدال الملف`
-                    : "MP3 أو M4A · يُفضّل موسيقى هادئة مناسبة للافتتاحية"}
+                  {file ? M.replaceFile((file.size / 1024 / 1024).toFixed(2)) : M.fileFormats}
                 </small>
               </span>
             </label>
 
             <div className={a.twoCols}>
               <label className={m.field}>
-                <span>الاسم الأساسي (إنجليزي)</span>
+                <span>{M.nameEn}</span>
                 <input
                   className={m.input}
                   dir="ltr"
@@ -640,19 +638,19 @@ export default function MusicAdmin({
                 />
               </label>
               <label className={m.field}>
-                <span>الاسم بالعربي (اختياري)</span>
+                <span>{M.nameAr}</span>
                 <input
                   className={m.input}
                   value={nameAr}
                   onChange={(e) => setNameAr(e.target.value)}
                   maxLength={60}
-                  placeholder="سيريناد طريق الحرير · بورودين"
+                  placeholder={M.nameArPlaceholder}
                 />
               </label>
             </div>
 
             <div className={m.field}>
-              <span>الطابع الموسيقي</span>
+              <span>{M.mood}</span>
               <div className={a.selectWrap}>
                 <select
                   className={a.selectControl}
@@ -661,7 +659,7 @@ export default function MusicAdmin({
                 >
                   {MUSIC_MOODS.map((md) => (
                     <option key={md} value={md}>
-                      {MUSIC_MOOD_LABELS[md].ar} · {MUSIC_MOOD_LABELS[md].en}
+                      {MUSIC_MOOD_LABELS[md][lang]} · {MUSIC_MOOD_LABELS[md][otherLang]}
                     </option>
                   ))}
                 </select>
@@ -670,9 +668,9 @@ export default function MusicAdmin({
             </div>
 
             {progress !== null && (
-              <div className={a.progress} aria-label="نسبة الرفع">
+              <div className={a.progress} aria-label={M.uploadPercent}>
                 <div style={{ width: `${progress}%` }} />
-                <span>{progress < 100 ? `بيترفع ${progress}%` : "بيتحفظ..."}</span>
+                <span>{progress < 100 ? M.uploading(progress) : M.saving}</span>
               </div>
             )}
 
@@ -681,7 +679,7 @@ export default function MusicAdmin({
             <div className={m.inlineActions}>
               <button className={m.primary} type="submit" disabled={!file || !name.trim() || progress !== null}>
                 <Upload size={15} strokeWidth={1.7} aria-hidden="true" />
-                <span>{progress !== null ? `بيترفع ${progress}%` : "رفع للمكتبة"}</span>
+                <span>{progress !== null ? M.uploading(progress) : M.uploadButton}</span>
               </button>
               {file && progress === null && (
                 <button
@@ -692,7 +690,7 @@ export default function MusicAdmin({
                     if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
                 >
-                  إلغاء الملف
+                  {M.cancelFile}
                 </button>
               )}
             </div>
@@ -701,19 +699,19 @@ export default function MusicAdmin({
           <section className={m.panel}>
             <div className={m.panelHead}>
               <h2 className={a.musicPanelTitle}>
-                <span>ملفات الاستوديو المرفوعة</span>
+                <span>{M.uploadedTitle}</span>
                 <span className={a.musicTabCount}>{customTracks.length}</span>
               </h2>
             </div>
             {customTracks.length === 0 ? (
-              <p className={m.empty}>لسه مفيش مقطوعات مرفوعة — ارفع أول لحن مخصّص من الفورم فوق أو استخدم المكتبة الجاهزة تحت.</p>
+              <p className={m.empty}>{M.uploadedEmpty}</p>
             ) : (
               <div className={a.assignList}>
                 {customTracks.map((t) => {
                   const isPlaying = playingKey === t.id;
                   const used = usageCounts.get(t.id) ?? 0;
-                  const arParts = musicParts(t, "ar");
-                  const enParts = musicParts(t, "en");
+                  const arParts = musicParts(t, lang);
+                  const enParts = musicParts(t, otherLang);
                   return (
                     <div key={t.id} className={a.musicLibRow} data-playing={isPlaying}>
                       <button
@@ -721,28 +719,28 @@ export default function MusicAdmin({
                         className={a.musicIconBtn}
                         data-playing={isPlaying}
                         onClick={() => togglePlay(t.id, t)}
-                        aria-label={isPlaying ? "إيقاف" : "تشغيل"}
+                        aria-label={isPlaying ? M.stop : M.play}
                       >
                         {isPlaying ? <Pause size={15} strokeWidth={1.8} /> : <Play size={15} strokeWidth={1.8} />}
                       </button>
                       <div className={a.musicLibTitle}>
                         <strong>{arParts.title}</strong>
                         <small>
-                          <span dir="ltr">{enParts.title}</span>
+                          <span dir={otherDir}>{enParts.title}</span>
                           {" · "}
-                          {t.mood ? MUSIC_MOOD_LABELS[t.mood].ar : "مختارة"}
+                          {t.mood ? MUSIC_MOOD_LABELS[t.mood][lang] : M.pickedFallback}
                           {" · "}
-                          مستخدمة في {used} تصميم
+                          {M.usedIn(used)}
                         </small>
                       </div>
                       <button
                         type="button"
                         className={a.musicDeleteBtn}
                         onClick={() => remove(t)}
-                        aria-label={`مسح ${t.name}`}
+                        aria-label={M.deleteAria(t.name)}
                       >
                         <Trash2 size={15} strokeWidth={1.6} aria-hidden="true" />
-                        <span>مسح</span>
+                        <span>{M.delete}</span>
                       </button>
                     </div>
                   );
@@ -754,7 +752,7 @@ export default function MusicAdmin({
           <section className={m.panel}>
             <div className={m.panelHead}>
               <h2 className={a.musicPanelTitle}>
-                <span>مكتبة نايلة الكلاسيكية</span>
+                <span>{M.builtInTitle}</span>
                 <span className={a.musicTabCount}>{builtInTracks.length}</span>
               </h2>
             </div>
@@ -767,29 +765,29 @@ export default function MusicAdmin({
                   className={a.musicSearchField}
                   value={libQuery}
                   onChange={(e) => setLibQuery(e.target.value)}
-                  placeholder="ابحث باسم المقطوعة أو المؤلف…"
-                  aria-label="بحث في المكتبة الجاهزة"
+                  placeholder={M.searchLibPlaceholder}
+                  aria-label={M.searchLibAria}
                 />
                 {libQuery && (
                   <button
                     type="button"
                     className={a.musicSearchClearBtn}
                     onClick={() => setLibQuery("")}
-                    aria-label="مسح البحث"
+                    aria-label={M.clearSearch}
                   >
                     <X size={13} strokeWidth={1.8} />
                   </button>
                 )}
               </div>
 
-              <div className={a.musicIndexBar} role="group" aria-label="تصفية حسب الطابع">
+              <div className={a.musicIndexBar} role="group" aria-label={M.filterMood}>
                 <button
                   type="button"
                   className={a.musicIndexTab}
                   aria-pressed={libMood === "all"}
                   onClick={() => setLibMood("all")}
                 >
-                  <span>الكل</span>
+                  <span>{t.common.all}</span>
                   <span className={a.musicIndexCount}>{builtInTracks.length}</span>
                 </button>
                 {MUSIC_MOODS.map((md) => {
@@ -803,7 +801,7 @@ export default function MusicAdmin({
                       aria-pressed={libMood === md}
                       onClick={() => setLibMood(md)}
                     >
-                      <span>{MUSIC_MOOD_LABELS[md].ar}</span>
+                      <span>{MUSIC_MOOD_LABELS[md][lang]}</span>
                       <span className={a.musicIndexCount}>{count}</span>
                     </button>
                   );
@@ -815,8 +813,8 @@ export default function MusicAdmin({
               {filteredBuiltIn.map((t) => {
                 const isPlaying = playingKey === t.id;
                 const used = usageCounts.get(t.id) ?? 0;
-                const arParts = musicParts(t, "ar");
-                const enParts = musicParts(t, "en");
+                const arParts = musicParts(t, lang);
+                const enParts = musicParts(t, otherLang);
                 return (
                   <div key={t.id} className={a.musicLibRow} data-playing={isPlaying}>
                     <button
@@ -824,7 +822,7 @@ export default function MusicAdmin({
                       className={a.musicIconBtn}
                       data-playing={isPlaying}
                       onClick={() => togglePlay(t.id, t)}
-                      aria-label={isPlaying ? "إيقاف" : "تشغيل"}
+                      aria-label={isPlaying ? M.stop : M.play}
                     >
                       {isPlaying ? <Pause size={15} strokeWidth={1.8} /> : <Play size={15} strokeWidth={1.8} />}
                     </button>
@@ -836,14 +834,14 @@ export default function MusicAdmin({
                         )}
                       </div>
                       <small>
-                        <span dir="ltr">{enParts.title}</span>
+                        <span dir={otherDir}>{enParts.title}</span>
                         {" · "}
-                        {t.mood ? MUSIC_MOOD_LABELS[t.mood].ar : ""}
+                        {t.mood ? MUSIC_MOOD_LABELS[t.mood][lang] : ""}
                         {" · "}
-                        مستخدمة في {used} تصميم
+                        {M.usedIn(used)}
                       </small>
                     </div>
-                    <span className={a.musicTagBadge}>مرخّصة تجارياً · CC0</span>
+                    <span className={a.musicTagBadge}>{M.licensed}</span>
                   </div>
                 );
               })}

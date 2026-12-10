@@ -9,10 +9,10 @@ import o from "./orders.module.css";
 import Icon from "../Icon";
 import Pager, { usePaged } from "./Pager";
 import DateTimePicker from "../DateTimePicker";
-import { PayStatus } from "../manage/OrderPanels";
-import { formatEgp, getPackage, type Pricing } from "@/lib/pricing";
-import { CATEGORY_LABELS, type ChangeRequest, type CustomStage, type Lang, type Order } from "@/lib/types";
+import { getPackage, type Pricing } from "@/lib/pricing";
+import { type ChangeRequest, type CustomStage, type Lang, type Order } from "@/lib/types";
 import { UploadError, postJson } from "@/lib/upload-client";
+import { useAdmin } from "./AdminLang";
 
 export interface OrderRow {
   order: Order;
@@ -47,45 +47,12 @@ interface Props {
 type Status = "all" | "pending" | "unpaid" | "paid" | "cancelled";
 type Range = "all" | "today" | "7d" | "month" | "lastMonth" | "year";
 
-const STATUS_TABS: { id: Status; label: string }[] = [
-  { id: "all", label: "الكل" },
-  { id: "pending", label: "مستني تأكيد" },
-  { id: "unpaid", label: "مش مدفوع" },
-  { id: "paid", label: "مدفوع" },
-  { id: "cancelled", label: "ملغي / مرتجع" },
-];
+const STATUS_TABS: Status[] = ["all", "pending", "unpaid", "paid", "cancelled"];
+const STAGES: CustomStage[] = ["new", "contacted", "in_design", "delivered"];
+const RANGES: Range[] = ["all", "today", "7d", "month", "lastMonth", "year"];
 
-const STAGES: { id: CustomStage; label: string }[] = [
-  { id: "new", label: "جديد" },
-  { id: "contacted", label: "اتكلمنا معاه" },
-  { id: "in_design", label: "بنصمم" },
-  { id: "delivered", label: "اتسلم" },
-];
-
-const RANGES: { id: Range; label: string }[] = [
-  { id: "all", label: "كل الوقت" },
-  { id: "today", label: "النهارده" },
-  { id: "7d", label: "آخر 7 أيام" },
-  { id: "month", label: "الشهر ده" },
-  { id: "lastMonth", label: "الشهر اللي فات" },
-  { id: "year", label: "السنة دي" },
-];
-
-const ERRORS: Record<string, string> = {
-  method_required: "اختار طريقة الدفع الأول.",
-  reason_required: "اكتب السبب.",
-  names_required: "اكتب الاسمين.",
-  date_invalid: "اختار التاريخ والساعة.",
-  date_past: "التاريخ ده فات.",
-  venue_required: "اكتب المكان.",
-  maps_invalid: "لينك الخريطة لازم يكون من جوجل ماب أو آبل ماب.",
-  text_invalid: "اكتب الجملة اللي في أول الدعوة.",
-  not_pending: "الطلب مش مستني تأكيد.",
-  already_paid: "الطلب مدفوع خلاص.",
-};
-
-const dateFmt = (iso: string) =>
-  new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+const dateFmt = (locale: string, iso: string) =>
+  new Intl.DateTimeFormat(locale, { timeZone: "Africa/Cairo", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 
 function statusOf(order: Order): Exclude<Status, "all"> {
   if (order.cancelledAt) return "cancelled";
@@ -112,6 +79,35 @@ function inRange(iso: string, range: Range): boolean {
   }
 }
 
+/** Payment state, large and unmistakable (status colour + icon + words), in the dashboard language. */
+function PayStatus({ payment, cancelled }: { payment: Order["payment"]; cancelled?: boolean }) {
+  const { t } = useAdmin();
+  const O = t.orders;
+  if (cancelled)
+    return (
+      <span className={`${m.payStatus} ${m.payCancelled}`}>
+        <Icon name="xCircle" size={16} /> {O.statusCancelled}
+      </span>
+    );
+  if (payment === "paid")
+    return (
+      <span className={`${m.payStatus} ${m.payPaid}`}>
+        <Icon name="checkCircle" size={16} /> {O.statusPaid}
+      </span>
+    );
+  if (payment === "pending_review")
+    return (
+      <span className={`${m.payStatus} ${m.payPending}`}>
+        <Icon name="clock" size={16} /> {O.statusPending}
+      </span>
+    );
+  return (
+    <span className={`${m.payStatus} ${m.payUnpaid}`}>
+      <Icon name="alert" size={16} /> {O.statusUnpaid}
+    </span>
+  );
+}
+
 /** wa.me needs the full international number (201xxxxxxxxx), or WhatsApp opens without a chat. */
 const waLink = (phone: string, text: string) => {
   const number = (normalizePhone(phone) ?? phone).replace(/\D/g, "");
@@ -121,7 +117,11 @@ const waLink = (phone: string, text: string) => {
 /** Orders: one organised table (cards on mobile), filters in one row, and a detail panel with every action. */
 export default function AdminOrders({ rows, initialFilter, pricing, origin, methods }: Props) {
   const router = useRouter();
-  const startStatus = (STATUS_TABS.some((t) => t.id === initialFilter) ? initialFilter : "all") as Status;
+  const { t, lang, dir, locale } = useAdmin();
+  const O = t.orders;
+  const egp = (n: number) => O.egp(n.toLocaleString("en-US"));
+  const fmtDate = (iso: string) => dateFmt(locale, iso);
+  const startStatus = (STATUS_TABS.some((s) => s === initialFilter) ? initialFilter : "all") as Status;
   const [status, setStatus] = useState<Status>(startStatus);
   const [onlyPackages34, setOnlyPackages34] = useState(initialFilter === "custom");
   const [onlyChanges, setOnlyChanges] = useState(initialFilter === "changes");
@@ -177,24 +177,24 @@ export default function AdminOrders({ rows, initialFilter, pricing, origin, meth
   }
 
   return (
-    <main className={`${m.page} ${a.wide}`} dir="rtl" lang="ar">
+    <main className={`${m.page} ${a.wide}`} dir={dir} lang={lang}>
       <header className={a.pageHead}>
-        <h1>الطلبات</h1>
+        <h1>{O.title}</h1>
       </header>
 
-      <div className={o.statusTabs} role="tablist" aria-label="حالة الدفع">
-        {STATUS_TABS.map((t) => (
+      <div className={o.statusTabs} role="tablist" aria-label={O.paymentState}>
+        {STATUS_TABS.map((s) => (
           <button
-            key={t.id}
+            key={s}
             type="button"
             role="tab"
-            aria-selected={status === t.id}
+            aria-selected={status === s}
             className={o.statusTab}
-            data-tone={t.id}
-            onClick={() => setStatus(t.id)}
+            data-tone={s}
+            onClick={() => setStatus(s)}
           >
-            {t.label}
-            <span className={o.count}>{counts[t.id]}</span>
+            {O.statusTabs[s]}
+            <span className={o.count}>{counts[s]}</span>
           </button>
         ))}
       </div>
@@ -202,71 +202,71 @@ export default function AdminOrders({ rows, initialFilter, pricing, origin, meth
       <div className={o.filters}>
         <label className={o.search}>
           <Icon name="search" />
-          <input placeholder="دور بالاسم أو الرقم" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder={O.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <select value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label="الفترة">
+        <select value={range} onChange={(e) => setRange(e.target.value as Range)} aria-label={O.period}>
           {RANGES.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
+            <option key={r} value={r}>
+              {O.ranges[r]}
             </option>
           ))}
         </select>
-        <select value={pkg} onChange={(e) => setPkg(Number(e.target.value))} aria-label="الباقة">
-          <option value={0}>كل الباقات</option>
+        <select value={pkg} onChange={(e) => setPkg(Number(e.target.value))} aria-label={O.package}>
+          <option value={0}>{O.allPackages}</option>
           {pricing.packages.map((p) => (
             <option key={p.id} value={p.id}>
               {p.id}. {p.name}
             </option>
           ))}
         </select>
-        <select value={stage} onChange={(e) => setStage(e.target.value as CustomStage | "all")} aria-label="المرحلة">
-          <option value="all">كل المراحل</option>
+        <select value={stage} onChange={(e) => setStage(e.target.value as CustomStage | "all")} aria-label={O.stage}>
+          <option value="all">{O.allStages}</option>
           {STAGES.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
+            <option key={s} value={s}>
+              {O.stages[s]}
             </option>
           ))}
         </select>
-        <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="طريقة الدفع">
-          <option value="all">كل طرق الدفع</option>
+        <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label={O.paymentMethod}>
+          <option value="all">{O.allMethods}</option>
           {methods.map((pm) => (
             <option key={pm.id} value={pm.id}>
               {pm.name}
             </option>
           ))}
-          <option value="paymob">فيزا (باي موب)</option>
+          <option value="paymob">{O.visaPaymob}</option>
         </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="الترتيب">
-          <option value="new">الأحدث</option>
-          <option value="amount">الأعلى مبلغ</option>
-          <option value="event">أقرب مناسبة</option>
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label={O.sortLabel}>
+          <option value="new">{O.sortNew}</option>
+          <option value="amount">{O.sortAmount}</option>
+          <option value="event">{O.sortEvent}</option>
         </select>
         <label className={o.toggle}>
           <input type="checkbox" checked={onlyChanges} onChange={(e) => setOnlyChanges(e.target.checked)} />
-          طلبات تعديل
+          {O.changeRequests}
         </label>
         {filtersOn && (
           <button type="button" className={m.linkBtn} onClick={clearFilters}>
-            مسح الفلاتر
+            {O.clearFilters}
           </button>
         )}
       </div>
 
       {shown.length === 0 ? (
-        <p className={m.empty}>مافيش طلبات بالفلاتر دي.</p>
+        <p className={m.empty}>{O.empty}</p>
       ) : (
         <>
           <div className={o.tableWrap}>
             <table className={o.table}>
               <thead>
                 <tr>
-                  <th>الحالة</th>
-                  <th>العميل</th>
-                  <th>الباقة</th>
-                  <th>المبلغ</th>
-                  <th>المرحلة</th>
-                  <th>اتعمل</th>
-                  <th>المناسبة</th>
+                  <th>{O.colStatus}</th>
+                  <th>{O.colClient}</th>
+                  <th>{O.colPackage}</th>
+                  <th>{O.colAmount}</th>
+                  <th>{O.colStage}</th>
+                  <th>{O.colCreated}</th>
+                  <th>{O.colEvent}</th>
                 </tr>
               </thead>
               <tbody>
@@ -281,37 +281,37 @@ export default function AdminOrders({ rows, initialFilter, pricing, origin, meth
                       tabIndex={0}
                       onKeyDown={(e) => e.key === "Enter" && setSelectedId(ord.id)}
                     >
-                      <td data-label="الحالة">
+                      <td data-label={O.colStatus}>
                         <PayStatus payment={ord.payment} cancelled={Boolean(ord.cancelledAt)} />
                       </td>
-                      <td data-label="العميل">
+                      <td data-label={O.colClient}>
                         <strong>{r.event?.couple ?? ord.clientName}</strong>
                         <small>
                           {ord.clientName} · <bdi dir="ltr">{ord.clientPhone}</bdi>
-                          {open && <span className={o.flag}>طلب تعديل</span>}
+                          {open && <span className={o.flag}>{O.changeRequest}</span>}
                         </small>
                       </td>
-                      <td data-label="الباقة">
+                      <td data-label={O.colPackage}>
                         <span>{getPackage(pricing, ord.packageId)?.name ?? ord.packageId}</span>
                         {ord.addons?.customMusic && (
                           <span className={a.musicTagBadge} style={{ marginInlineStart: 6 }}>
-                            + مكتبة الألحان
+                            {O.musicLibraryAddon}
                           </span>
                         )}
                       </td>
-                      <td data-label="المبلغ" className={o.amount}>
-                        {formatEgp(ord.total)}
+                      <td data-label={O.colAmount} className={o.amount}>
+                        {egp(ord.total)}
                       </td>
-                      <td data-label="المرحلة">{ord.packageId >= 3 ? STAGES.find((s) => s.id === (ord.stage ?? "new"))?.label : "—"}</td>
-                      <td data-label="اتعمل">{dateFmt(ord.createdAt)}</td>
-                      <td data-label="المناسبة">{r.event ? dateFmt(r.event.date) : (ord.brief?.date ?? "—")}</td>
+                      <td data-label={O.colStage}>{ord.packageId >= 3 ? O.stages[ord.stage ?? "new"] : "—"}</td>
+                      <td data-label={O.colCreated}>{fmtDate(ord.createdAt)}</td>
+                      <td data-label={O.colEvent}>{r.event ? fmtDate(r.event.date) : (ord.brief?.date ?? "—")}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <Pager {...paged} label="الطلبات" />
+          <Pager {...paged} label={O.pagerLabel} />
         </>
       )}
 
@@ -346,6 +346,11 @@ function OrderDetail({
   onChanged: () => void;
 }) {
   const { order: ord, event: e, changes } = row;
+  const { t, locale } = useAdmin();
+  const O = t.orders;
+  const egp = (n: number) => O.egp(n.toLocaleString("en-US"));
+  const fmtDate = (iso: string) => dateFmt(locale, iso);
+  const ERRORS = O.errors;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -369,7 +374,7 @@ function OrderDetail({
       onChanged();
       return true;
     } catch (err) {
-      setMsg({ ok: false, t: ERRORS[err instanceof UploadError ? err.code : ""] ?? "ماتنفذش. جرب تاني." });
+      setMsg({ ok: false, t: ERRORS[err instanceof UploadError ? err.code : ""] ?? O.failed });
       return false;
     } finally {
       setBusy(false);
@@ -379,20 +384,20 @@ function OrderDetail({
   async function manualConfirm(ev: FormEvent) {
     ev.preventDefault();
     if (!methodId) return setMsg({ ok: false, t: ERRORS.method_required });
-    if (await act({ action: "mark_paid", methodId, note }, "اتأكد الدفع والدعوة اشتغلت")) setConfirmOpen(false);
+    if (await act({ action: "mark_paid", methodId, note }, O.paymentConfirmed)) setConfirmOpen(false);
   }
 
   function reject() {
-    const reason = prompt("ليه التحويل ماتأكدش؟ (العميل هيشوف السبب)", "المبلغ ماوصلش");
-    if (reason?.trim()) void act({ action: "reject_instapay", reason }, "اترفض والعميل هيشوف السبب");
+    const reason = prompt(O.rejectPrompt, O.rejectDefault);
+    if (reason?.trim()) void act({ action: "reject_instapay", reason }, O.rejected);
   }
 
   function cancel() {
-    const reason = prompt("سبب الإلغاء؟ (لينا بس، العميل مش هيشوفه)");
+    const reason = prompt(O.cancelPrompt);
     if (!reason?.trim()) return;
-    const refunded = ord.payment === "paid" ? confirm("الفلوس اترجعت للعميل؟ (OK = مرتجع، Cancel = إلغاء من غير رد فلوس)") : false;
-    if (!confirm("كل لينكات الدعوة وصفحة العميل هتتقفل. متأكد؟")) return;
-    void act({ action: "cancel", reason, refunded }, refunded ? "اتلغى كمرتجع واللينكات اتقفلت" : "اتلغى واللينكات اتقفلت");
+    const refunded = ord.payment === "paid" ? confirm(O.refundedPrompt) : false;
+    if (!confirm(O.cancelConfirm)) return;
+    void act({ action: "cancel", reason, refunded }, refunded ? O.cancelledRefund : O.cancelledOnly);
   }
 
   async function resolveChange(id: string) {
@@ -400,79 +405,73 @@ function OrderDetail({
       await postJson("/api/admin/changes", { id }, "PATCH");
       onChanged();
     } catch {
-      setMsg({ ok: false, t: "ماتنفذش" });
+      setMsg({ ok: false, t: O.notDone });
     }
   }
 
   const orderLink = e ? `${origin}/order/${e.manageToken}` : "";
   const invitationLink = e ? `${origin}/i/${e.slug}` : "";
   const pageLink = e ? `${origin}/c/${e.manageToken}` : "";
-  const waUnpaid = e
-    ? waLink(ord.clientPhone, `أهلاً ${ord.clientName}، ده لينك طلبك: تقدر تشوف المعاينة وتدفع منه\n${orderLink}`)
-    : "";
+  const waUnpaid = e ? waLink(ord.clientPhone, O.waUnpaid(ord.clientName, orderLink)) : "";
   const waPaid = e
-    ? waLink(
-        ord.clientPhone,
-        `أهلاً ${ord.clientName}، تم تأكيد الدفع ودعوتك شغالة.\nلينك الدعوة (ابعته لأي حد):\n${invitationLink}` +
-          (ord.packageId >= 2 ? `\n\nصفحتك (تتابع منها مين فتح الدعوة${ord.packageId >= 3 ? " وتضيف ضيوفك بالاسم" : ""}):\n${pageLink}` : ""),
-      )
+    ? waLink(ord.clientPhone, O.waPaid(ord.clientName, invitationLink, pageLink, ord.packageId >= 2, ord.packageId >= 3))
     : "";
 
   return (
     <div className={o.drawerBackdrop} onClick={onClose}>
-      <aside className={o.drawer} role="dialog" aria-modal="true" aria-label="تفاصيل الطلب" onClick={(ev) => ev.stopPropagation()}>
+      <aside className={o.drawer} role="dialog" aria-modal="true" aria-label={O.detailsAria} onClick={(ev) => ev.stopPropagation()}>
         <header className={o.drawerHead}>
           <div>
             <h2>{e?.couple ?? ord.clientName}</h2>
             <PayStatus payment={ord.payment} cancelled={Boolean(ord.cancelledAt)} />
           </div>
-          <button type="button" className={m.iconBtn} onClick={onClose} aria-label="اقفل">
+          <button type="button" className={m.iconBtn} onClick={onClose} aria-label={O.close}>
             <Icon name="x" />
           </button>
         </header>
 
         <div className={o.drawerBody}>
           <dl className={o.facts}>
-            <dt>العميل</dt>
+            <dt>{O.client}</dt>
             <dd>
               {ord.clientName} ·{" "}
               <a href={waLink(ord.clientPhone, "")} target="_blank" rel="noopener noreferrer" className={o.wa}>
                 <Icon name="whatsapp" size={16} /> <bdi dir="ltr">{ord.clientPhone}</bdi>
               </a>
             </dd>
-            <dt>الباقة</dt>
+            <dt>{O.colPackage}</dt>
             <dd>
               {pkg?.name}
-              {ord.addons?.customMusic ? " + تغيير مزيكا" : ""} · <strong>{formatEgp(ord.total)}</strong>
+              {ord.addons?.customMusic ? O.musicChange : ""} · <strong>{egp(ord.total)}</strong>
             </dd>
             {ord.paymentMethodName && (
               <>
-                <dt>طريقة الدفع</dt>
+                <dt>{O.paymentMethodFact}</dt>
                 <dd>
                   {ord.paymentMethodName}
                   {ord.paymentNote && ` · ${ord.paymentNote}`}
                 </dd>
               </>
             )}
-            <dt>اتعمل</dt>
-            <dd>{dateFmt(ord.createdAt)}</dd>
+            <dt>{O.created}</dt>
+            <dd>{fmtDate(ord.createdAt)}</dd>
             {e && (
               <>
-                <dt>المناسبة</dt>
-                <dd>{dateFmt(e.date)}</dd>
+                <dt>{O.occasion}</dt>
+                <dd>{fmtDate(e.date)}</dd>
               </>
             )}
             {ord.cancelledAt && (
               <>
-                <dt>{ord.refunded ? "مرتجع" : "ملغي"}</dt>
+                <dt>{ord.refunded ? O.refunded : O.cancelled}</dt>
                 <dd>
-                  {dateFmt(ord.cancelledAt)}: {ord.cancelReason}
+                  {fmtDate(ord.cancelledAt)}: {ord.cancelReason}
                 </dd>
               </>
             )}
             {ord.rejectReason && ord.payment === "unpaid" && (
               <>
-                <dt>آخر تحويل اترفض</dt>
+                <dt>{O.lastRejected}</dt>
                 <dd>{ord.rejectReason}</dd>
               </>
             )}
@@ -483,19 +482,19 @@ function OrderDetail({
           {/* ---- payment ---- */}
           {!ord.cancelledAt && ord.payment === "pending_review" && (
             <section className={o.block}>
-              <h3>تحويل مستني تأكيد</h3>
+              <h3>{O.awaitingTransfer}</h3>
               {ord.proofUrl && (
                 <a href={ord.proofUrl} target="_blank" rel="noopener noreferrer">
                   {/* eslint-disable-next-line @next/next/no-img-element -- storage URL */}
-                  <img className={o.proof} src={ord.proofUrl} alt="صورة التحويل" />
+                  <img className={o.proof} src={ord.proofUrl} alt={O.proofAlt} />
                 </a>
               )}
               <div className={m.inlineActions}>
-                <button type="button" className={m.primary} disabled={busy} onClick={() => act({ action: "confirm_instapay" }, "اتأكد والدعوة اشتغلت")}>
-                  <Icon name="check" /> التحويل وصل
+                <button type="button" className={m.primary} disabled={busy} onClick={() => act({ action: "confirm_instapay" }, O.confirmedAndLive)}>
+                  <Icon name="check" /> {O.transferArrived}
                 </button>
                 <button type="button" className={m.secondary} disabled={busy} onClick={reject}>
-                  <Icon name="x" /> ماوصلش
+                  <Icon name="x" /> {O.transferMissing}
                 </button>
               </div>
             </section>
@@ -503,35 +502,35 @@ function OrderDetail({
 
           {!ord.cancelledAt && ord.payment === "unpaid" && (
             <section className={o.block}>
-              <h3>تأكيد دفع يدوي</h3>
+              <h3>{O.manualConfirm}</h3>
               {!confirmOpen ? (
                 <button type="button" className={m.secondary} onClick={() => setConfirmOpen(true)}>
-                  <Icon name="checkCircle" /> العميل دفع، أأكد الدفع
+                  <Icon name="checkCircle" /> {O.clientPaid}
                 </button>
               ) : (
                 <form className={o.inlineForm} onSubmit={manualConfirm}>
                   <label className={m.field}>
-                    <span>دفع عن طريق</span>
+                    <span>{O.paidVia}</span>
                     <select className={m.input} value={methodId} onChange={(ev) => setMethodId(ev.target.value)} required>
-                      <option value="">اختار طريقة الدفع</option>
+                      <option value="">{O.chooseMethod}</option>
                       {methods.map((pm) => (
                         <option key={pm.id} value={pm.id}>
                           {pm.name}
-                          {pm.active ? "" : " (مقفولة)"}
+                          {pm.active ? "" : O.methodOff}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className={m.field}>
-                    <span>ملاحظة (اختياري)</span>
-                    <input className={m.input} value={note} maxLength={200} onChange={(ev) => setNote(ev.target.value)} placeholder="رقم العملية، اسم المحوّل..." />
+                    <span>{O.noteOptional}</span>
+                    <input className={m.input} value={note} maxLength={200} onChange={(ev) => setNote(ev.target.value)} placeholder={O.notePlaceholder} />
                   </label>
                   <div className={m.inlineActions}>
                     <button type="submit" className={m.primary} disabled={busy || !methodId}>
-                      تأكيد الدفع
+                      {O.confirmPayment}
                     </button>
                     <button type="button" className={m.linkBtn} onClick={() => setConfirmOpen(false)}>
-                      إلغاء
+                      {O.cancelAction}
                     </button>
                   </div>
                 </form>
@@ -542,30 +541,30 @@ function OrderDetail({
           {/* ---- links & WhatsApp ---- */}
           {e && !ord.cancelledAt && (
             <section className={o.block}>
-              <h3>اللينكات</h3>
+              <h3>{O.links}</h3>
               <div className={o.linkGrid}>
                 <a className={m.secondary} href={`/order/${e.manageToken}`} target="_blank" rel="noopener noreferrer">
-                  <Icon name="external" /> صفحة الطلب
+                  <Icon name="external" /> {O.orderPage}
                 </a>
                 {ord.payment === "paid" ? (
                   <>
                     <a className={m.secondary} href={`/i/${e.slug}`} target="_blank" rel="noopener noreferrer">
-                      <Icon name="external" /> الدعوة
+                      <Icon name="external" /> {O.invitation}
                     </a>
                     {ord.packageId >= 2 && (
                       <a className={m.secondary} href={`/c/${e.manageToken}`} target="_blank" rel="noopener noreferrer">
-                        <Icon name="external" /> صفحة العميل
+                        <Icon name="external" /> {O.clientPage}
                       </a>
                     )}
                   </>
                 ) : (
                   <a className={m.secondary} href={`/order/${e.manageToken}/preview`} target="_blank" rel="noopener noreferrer">
-                    <Icon name="eye" /> المعاينة
+                    <Icon name="eye" /> {O.previewLink}
                   </a>
                 )}
               </div>
               <a className={o.waButton} href={ord.payment === "paid" ? waPaid : waUnpaid} target="_blank" rel="noopener noreferrer">
-                <Icon name="whatsapp" /> {ord.payment === "paid" ? "ابعتله اللينكات على واتساب" : "ابعتله لينك الطلب والدفع على واتساب"}
+                <Icon name="whatsapp" /> {ord.payment === "paid" ? O.waSendLinks : O.waSendOrderLink}
               </a>
             </section>
           )}
@@ -573,25 +572,25 @@ function OrderDetail({
           {/* ---- packages 3-4 ---- */}
           {ord.packageId >= 3 && !ord.cancelledAt && (
             <section className={o.block}>
-              <h3>شغل الفريق</h3>
+              <h3>{O.teamWork}</h3>
               <label className={m.field}>
-                <span>المرحلة</span>
+                <span>{O.stage}</span>
                 <select
                   className={m.input}
                   value={ord.stage ?? "new"}
                   disabled={busy}
-                  onChange={(ev) => act({ action: "stage", stage: ev.target.value }, "اتحدث")}
+                  onChange={(ev) => act({ action: "stage", stage: ev.target.value }, O.updated)}
                 >
                   {STAGES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
+                    <option key={s} value={s}>
+                      {O.stages[s]}
                     </option>
                   ))}
                 </select>
               </label>
               {ord.brief && (
                 <div className={o.brief}>
-                  <strong>{CATEGORY_LABELS[ord.brief.category]}</strong>
+                  <strong>{t.common.category[ord.brief.category]}</strong>
                   {ord.brief.date && <span> · {ord.brief.date}</span>}
                   {ord.brief.notes && <p>{ord.brief.notes}</p>}
                   {ord.brief.link && (
@@ -620,9 +619,9 @@ function OrderDetail({
                     type="button"
                     className={m.primary}
                     disabled={busy}
-                    onClick={() => act({ action: "create_event" }, "اتعملت صفحة الطلب. ابعتله لينك الطلب والدفع.")}
+                    onClick={() => act({ action: "create_event" }, O.pageCreated)}
                   >
-                    <Icon name="plus" /> اعمل صفحة الطلب
+                    <Icon name="plus" /> {O.createOrderPage}
                   </button>
                 )}
                 {ord.kind === "custom" && ord.payment !== "paid" && (
@@ -631,11 +630,11 @@ function OrderDetail({
                     className={m.secondary}
                     disabled={busy}
                     onClick={() => {
-                      const v = prompt("السعر المتفق عليه (جنيه)", String(ord.total));
-                      if (v !== null && v.trim()) void act({ action: "set_total", total: Number(v) }, "السعر اتعدل");
+                      const v = prompt(O.pricePrompt, String(ord.total));
+                      if (v !== null && v.trim()) void act({ action: "set_total", total: Number(v) }, O.priceChanged);
                     }}
                   >
-                    <Icon name="edit" /> تعديل السعر
+                    <Icon name="edit" /> {O.editPrice}
                   </button>
                 )}
               </div>
@@ -646,24 +645,24 @@ function OrderDetail({
           {e && !ord.cancelledAt && (
             <section className={o.block}>
               <button type="button" className={o.blockToggle} onClick={() => setEditOpen((x) => !x)} aria-expanded={editOpen}>
-                <Icon name="edit" /> تعديل بيانات الدعوة
+                <Icon name="edit" /> {O.editInvitation}
               </button>
-              {editOpen && <EventEditor details={e.details} onSave={(d) => act({ action: "edit_event", ...d }, "اتحفظ")} busy={busy} />}
+              {editOpen && <EventEditor details={e.details} onSave={(d) => act({ action: "edit_event", ...d }, O.saved)} busy={busy} />}
             </section>
           )}
 
           {changes.length > 0 && (
             <section className={o.block}>
-              <h3>طلبات التعديل من العميل</h3>
+              <h3>{O.changeRequestsTitle}</h3>
               <ul className={m.simpleList}>
                 {changes.map((c) => (
                   <li key={c.id}>
                     <span>{c.body}</span>
                     {c.resolvedAt ? (
-                      <span className={`${m.badge} ${m.badgeOk}`}>اتعمل</span>
+                      <span className={`${m.badge} ${m.badgeOk}`}>{O.done}</span>
                     ) : (
                       <button type="button" className={m.secondary} onClick={() => resolveChange(c.id)}>
-                        <Icon name="check" /> خلص
+                        <Icon name="check" /> {O.markDone}
                       </button>
                     )}
                   </li>
@@ -678,13 +677,13 @@ function OrderDetail({
                 type="button"
                 className={m.secondary}
                 disabled={busy}
-                onClick={() => confirm("ترجّع الطلب واللينكات تشتغل تاني؟") && act({ action: "restore" }, "رجع")}
+                onClick={() => confirm(O.confirmRestore) && act({ action: "restore" }, O.restored)}
               >
-                إلغاء الإلغاء
+                {O.undoCancel}
               </button>
             ) : (
               <button type="button" className={`${m.linkBtn} ${a.danger}`} disabled={busy} onClick={cancel}>
-                إلغاء الطلب / مرتجع
+                {O.cancelOrder}
               </button>
             )}
           </section>
@@ -703,6 +702,8 @@ function EventEditor({
   onSave: (d: NonNullable<OrderRow["event"]>["details"]) => void;
   busy: boolean;
 }) {
+  const { t, lang } = useAdmin();
+  const O = t.orders;
   const [d, setD] = useState(details);
   const set = (patch: Partial<typeof d>) => setD((x) => ({ ...x, ...patch }));
   return (
@@ -714,46 +715,46 @@ function EventEditor({
       }}
     >
       <label className={m.field}>
-        <span>الجملة اللي في أول الدعوة</span>
+        <span>{O.openingLine}</span>
         <input className={m.input} value={d.generalText} maxLength={200} onChange={(ev) => set({ generalText: ev.target.value })} />
       </label>
       <div className={m.twoCols}>
         <label className={m.field}>
-          <span>الاسم الأول</span>
+          <span>{O.nameA}</span>
           <input className={m.input} value={d.partnerA} maxLength={40} onChange={(ev) => set({ partnerA: ev.target.value })} />
         </label>
         <label className={m.field}>
-          <span>الاسم التاني</span>
+          <span>{O.nameB}</span>
           <input className={m.input} value={d.partnerB} maxLength={40} onChange={(ev) => set({ partnerB: ev.target.value })} />
         </label>
       </div>
       <div className={m.field}>
-        <span>التاريخ والساعة</span>
-        <DateTimePicker value={d.date} onChange={(date) => set({ date })} />
+        <span>{O.dateTime}</span>
+        <DateTimePicker value={d.date} onChange={(date) => set({ date })} lang={lang} />
       </div>
       <div className={m.twoCols}>
         <label className={m.field}>
-          <span>المكان</span>
+          <span>{O.venue}</span>
           <input className={m.input} value={d.venueName} maxLength={80} onChange={(ev) => set({ venueName: ev.target.value })} />
         </label>
         <label className={m.field}>
-          <span>العنوان</span>
+          <span>{O.address}</span>
           <input className={m.input} value={d.venueAddress} maxLength={120} onChange={(ev) => set({ venueAddress: ev.target.value })} />
         </label>
       </div>
       <label className={m.field}>
-        <span>لينك جوجل ماب أو آبل ماب</span>
+        <span>{O.mapsUrl}</span>
         <input className={m.input} dir="ltr" value={d.mapsUrl} onChange={(ev) => set({ mapsUrl: ev.target.value })} />
       </label>
       <label className={m.field}>
-        <span>اللغة</span>
+        <span>{O.language}</span>
         <select className={m.input} value={d.lang} onChange={(ev) => set({ lang: ev.target.value as Lang })}>
           <option value="ar">عربي</option>
           <option value="en">English</option>
         </select>
       </label>
       <button type="submit" className={m.primary} disabled={busy}>
-        حفظ
+        {O.save}
       </button>
     </form>
   );

@@ -641,18 +641,6 @@ export async function deleteAdminUser(id: string): Promise<"ok" | "not_found" | 
 }
 
 // ---------------------------------------------------------------------------
-// Finance page password
-// ---------------------------------------------------------------------------
-
-export async function getFinancePasswordHash(): Promise<string | null> {
-  return (await one<{ hash?: string }>("settings", "id", "financePassword"))?.hash ?? null;
-}
-
-export function setFinancePasswordHash(hash: string): Promise<void> {
-  return put("settings", "financePassword", { hash });
-}
-
-// ---------------------------------------------------------------------------
 // Package 3+: client references and brief
 // ---------------------------------------------------------------------------
 

@@ -5,19 +5,18 @@ import { useState, type FormEvent } from "react";
 import m from "../manage/manage.module.css";
 import a from "./admin.module.css";
 import { UploadError, postJson } from "@/lib/upload-client";
-
-const ERRORS: Record<string, string> = {
-  invalid_login: "الإيميل أو الباسورد غلط.",
-  locked: "محاولات غلط كتير. استنى 10 دقايق وجرب تاني.",
-  invalid_code: "كود الإعداد غلط.",
-  weak_password: "الباسورد لازم يبقى 8 حروف أو أكتر.",
-  invalid_email: "الإيميل مش مظبوط.",
-  name_required: "اكتب اسمك.",
-  already_set_up: "فيه حساب متعمل خلاص. سجل دخول.",
-};
+import { LangToggle, useAdmin } from "./AdminLang";
 
 export default function LoginForm({ firstRun }: { firstRun: boolean }) {
   const router = useRouter();
+  const { t, lang, dir } = useAdmin();
+  const L = t.login;
+  const errors: Record<string, string> = {
+    ...L.errors,
+    locked: t.common.locked,
+    invalid_code: t.common.invalidCode,
+    weak_password: t.common.weakPassword,
+  };
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,38 +34,37 @@ export default function LoginForm({ firstRun }: { firstRun: boolean }) {
       router.replace("/admin");
       router.refresh();
     } catch (err) {
-      setError(ERRORS[err instanceof UploadError ? err.code : ""] ?? "حصلت مشكلة. جرب تاني.");
+      setError(errors[err instanceof UploadError ? err.code : ""] ?? t.common.genericError);
       setBusy(false);
     }
   }
 
   return (
-    <main className={a.loginPage} dir="rtl" lang="ar">
+    <main className={a.loginPage} dir={dir} lang={lang}>
+      <LangToggle className={a.loginLang} />
       <form className={`${m.panel} ${a.loginCard}`} onSubmit={submit}>
-        <h1>{firstRun ? "أول حساب للداشبورد" : "تسجيل الدخول"}</h1>
+        <h1>{firstRun ? L.firstAccount : L.signIn}</h1>
         <p className={m.hint}>
-          {firstRun
-            ? "مافيش حسابات لسه. اعمل حسابك بكود الإعداد (ADMIN_TOKEN من ملف الإعدادات)، وبعدها تضيف باقي الفريق من صفحة الفريق."
-            : "داشبورد الإدارة"}
+          {firstRun ? L.firstRunHint : L.subtitle}
         </p>
         {firstRun && (
           <>
             <label className={m.field}>
-              <span>كود الإعداد</span>
+              <span>{L.setupCode}</span>
               <input className={m.input} dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" required />
             </label>
             <label className={m.field}>
-              <span>اسمك</span>
+              <span>{L.yourName}</span>
               <input className={m.input} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
             </label>
           </>
         )}
         <label className={m.field}>
-          <span>الإيميل</span>
+          <span>{L.email}</span>
           <input className={m.input} type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
         </label>
         <label className={m.field}>
-          <span>الباسورد</span>
+          <span>{L.password}</span>
           <input
             className={m.input}
             type="password"
@@ -84,7 +82,7 @@ export default function LoginForm({ firstRun }: { firstRun: boolean }) {
           </p>
         )}
         <button className={m.primary} type="submit" disabled={busy}>
-          {busy ? "ثانية..." : firstRun ? "اعمل الحساب وادخل" : "دخول"}
+          {busy ? L.busy : firstRun ? L.createAndEnter : L.enter}
         </button>
       </form>
     </main>

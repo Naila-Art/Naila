@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import m from "../manage/manage.module.css";
 import a from "./admin.module.css";
 import { BADGE_LABELS, CATEGORY_LABELS, type Category, type Template, type TemplateBadge } from "@/lib/types";
-import { UPLOAD_ERRORS, UploadError, postJson, putFile } from "@/lib/upload-client";
+import { UploadError, postJson, putFile } from "@/lib/upload-client";
 import Icon from "../Icon";
 import TemplateArt from "./TemplateArt";
+import { useAdmin } from "./AdminLang";
+import type { AdminDict } from "@/lib/admin-i18n";
 
 interface Props {
   initialTemplates: Template[];
@@ -16,12 +18,12 @@ interface Props {
 const MAX_VIDEO_MB = 20;
 const IDEAL_VIDEO_MB = 4;
 
-const COLOUR_FIELDS: { key: keyof Template["theme"]; label: string; hint: string }[] = [
-  { key: "background", label: "الخلفية", hint: "حوالين الفيديو" },
-  { key: "surface", label: "الورقة", hint: "لون الجواب اللي بيتفتح" },
-  { key: "text", label: "الكتابة", hint: "" },
-  { key: "accent", label: "اللون المميز", hint: "الزراير والخطوط" },
-  { key: "seal", label: "الختم", hint: "" },
+const COLOUR_FIELDS: { key: keyof Template["theme"] }[] = [
+  { key: "background" },
+  { key: "surface" },
+  { key: "text" },
+  { key: "accent" },
+  { key: "seal" },
 ];
 
 const DEFAULT_THEME: Template["theme"] = {
@@ -32,21 +34,15 @@ const DEFAULT_THEME: Template["theme"] = {
   seal: "#7a1f2b",
 };
 
-const ERRORS: Record<string, string> = {
-  name_required: "اكتب اسم التيمبليت.",
-  invalid_category: "اختار النوع.",
-  invalid_colour: "في لون مش مظبوط.",
-  invalid_badge: "اختار علامة من القايمة.",
-  video_required: "ارفع الفيديو.",
-  video_too_large: `الفيديو أكبر من ${MAX_VIDEO_MB} ميجا.`,
-  video_not_mp4: "الفيديو لازم يكون MP4.",
-  poster_too_large: "الصورة أكبر من 3 ميجا.",
-  poster_not_image: "الصورة لازم تكون JPG أو PNG أو WebP.",
-  not_found: "اللينك ده مش شغال.",
-  ...UPLOAD_ERRORS,
-  network: "النت فصل أثناء الرفع، أو إعدادات CORS على R2 ناقصة. جرب تاني.",
-  upload_failed: "حصلت مشكلة في الرفع. جرب تاني.",
-};
+function errorMap(t: AdminDict): Record<string, string> {
+  const { video_too_large, ...rest } = t.templates.errors;
+  return {
+    ...rest,
+    video_too_large: video_too_large(MAX_VIDEO_MB),
+    ...t.common.uploadErrors,
+    network: t.templates.errors.network,
+  };
+}
 
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
 
@@ -78,6 +74,9 @@ function captureFrame(video: HTMLVideoElement): Promise<Blob | null> {
 
 /** Rename, change type or recolour a template that's already uploaded. */
 function TemplateDetailsForm({ template, onSaved }: { template: Template; onSaved: (t: Template) => void }) {
+  const { t } = useAdmin();
+  const T = t.templates;
+  const ERRORS = errorMap(t);
   const [name, setName] = useState(template.name);
   const [category, setCategory] = useState<Category>(template.category);
   const [theme, setTheme] = useState(template.theme);
@@ -98,7 +97,7 @@ function TemplateDetailsForm({ template, onSaved }: { template: Template; onSave
     try {
       const res = await postJson<{ template: Template }>(`/api/admin/templates`, { id: template.id, name: name.trim(), category, theme, badge }, "PATCH");
       onSaved(res.template);
-      setMsg({ ok: true, t: "اتحفظ. أي دعوة بالتيمبليت ده هتتغير على طول." });
+      setMsg({ ok: true, t: T.detailsSaved });
     } catch (err) {
       setMsg({ ok: false, t: err instanceof UploadError ? (ERRORS[err.code] ?? ERRORS.upload_failed) : ERRORS.upload_failed });
     } finally {
@@ -110,59 +109,62 @@ function TemplateDetailsForm({ template, onSaved }: { template: Template; onSave
     <form className={a.form} onSubmit={save}>
       <div className={a.twoCols}>
         <label className={m.field}>
-          <span>اسم التيمبليت</span>
+          <span>{T.templateName}</span>
           <input className={m.input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className={m.field}>
-          <span>النوع (للبحث بس)</span>
+          <span>{T.categorySearchOnly}</span>
           <select className={m.input} value={category} onChange={(e) => setCategory(e.target.value as Category)}>
             {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => (
               <option key={c} value={c}>
-                {CATEGORY_LABELS[c]}
+                {t.common.category[c]}
               </option>
             ))}
           </select>
         </label>
       </div>
       <label className={m.field}>
-        <span>علامة على الكارت في الموقع</span>
+        <span>{T.badgeLabel}</span>
         <select className={m.input} value={badge} onChange={(e) => setBadge(e.target.value as TemplateBadge | "")}>
-          <option value="">من غير علامة</option>
+          <option value="">{T.noBadge}</option>
           {(Object.keys(BADGE_LABELS) as TemplateBadge[]).map((b) => (
             <option key={b} value={b}>
-              {BADGE_LABELS[b]}
+              {t.common.badge[b]}
             </option>
           ))}
         </select>
-        <small className={m.hint}>التيمبليتس اللي عليها علامة بتظهر الأول في الموقع.</small>
+        <small className={m.hint}>{T.badgeHint}</small>
       </label>
       <fieldset className={a.colours}>
-        <legend>الألوان</legend>
-        {COLOUR_FIELDS.map(({ key, label, hint }) => (
+        <legend>{T.colourLegend}</legend>
+        {COLOUR_FIELDS.map(({ key }) => (
           <label key={key} className={a.colour}>
             <input type="color" value={theme[key]} onChange={(e) => setTheme((th) => ({ ...th, [key]: e.target.value }))} />
             <span>
-              {label}
-              {hint && <small>{hint}</small>}
+              {T.colours[key].label}
+              {T.colours[key].hint && <small>{T.colours[key].hint}</small>}
             </span>
           </label>
         ))}
       </fieldset>
       {msg && <p className={msg.ok ? m.ok : m.error}>{msg.t}</p>}
       <button className={m.primary} type="submit" disabled={busy || !changed}>
-        {busy ? "بيتحفظ..." : "حفظ التعديلات"}
+        {busy ? T.saving : T.saveEdits}
       </button>
     </form>
   );
 }
 
 export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props) {
+  const { t, lang, dir } = useAdmin();
+  const T = t.templates;
+  const ERRORS = errorMap(t);
   const [templates, setTemplates] = useState(initialTemplates);
   const [usage] = useState(initialUsage);
   const [filter, setFilter] = useState<Category | "all">("all");
   const [toast, setToast] = useState("");
   const [artForId, setArtForId] = useState<string | null>(null);
-  const artFor = templates.find((t) => t.id === artForId) ?? null;
+  const artFor = templates.find((x) => x.id === artForId) ?? null;
 
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Category>("wedding");
@@ -185,14 +187,14 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
     return () => clearTimeout(id);
   }, [toast]);
 
-  const shown = filter === "all" ? templates : templates.filter((t) => t.category === filter);
+  const shown = filter === "all" ? templates : templates.filter((x) => x.category === filter);
 
   function pickVideo(file: File | undefined) {
     setError("");
     if (!file) return setVideo(null);
     if (!/\.mp4$/i.test(file.name) && file.type !== "video/mp4") {
       setVideo(null);
-      return setError("الفيديو لازم يكون MP4. لو جوجل فلو طلّعه بصيغة تانية، حوّله الأول.");
+      return setError(T.notMp4);
     }
     if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
       setVideo(null);
@@ -249,7 +251,7 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
           posterKey,
         });
         setTemplates((list) => [body.template, ...list]);
-        setToast("التيمبليت اترفع");
+        setToast(T.uploaded);
         setName("");
         setVideo(null);
         setPoster(null);
@@ -262,37 +264,34 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
     })();
   }
 
-  async function remove(t: Template) {
-    const used = usage[t.id] ?? 0;
-    const warning = used
-      ? `في ${used} دعوة شغالة بالتيمبليت ده، وهيرجعوا للظرف العادي. تمسحه؟`
-      : `تمسح "${t.name}"؟`;
+  async function remove(tpl: Template) {
+    const used = usage[tpl.id] ?? 0;
+    const warning = used ? T.confirmUsed(used) : T.confirmDelete(tpl.name);
     if (!confirm(warning)) return;
-    const res = await fetch(`/api/admin/templates?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
+    const res = await fetch(`/api/admin/templates?id=${encodeURIComponent(tpl.id)}`, { method: "DELETE" });
     if (res.ok) {
-      setTemplates((list) => list.filter((x) => x.id !== t.id));
-      setToast("اتمسح");
-    } else setToast("ماعرفناش نمسحه");
+      setTemplates((list) => list.filter((x) => x.id !== tpl.id));
+      setToast(T.deleted);
+    } else setToast(T.deleteFailed);
   }
 
   return (
-    <main className={`${m.page} ${a.wide}`} dir="rtl" lang="ar">
+    <main className={`${m.page} ${a.wide}`} dir={dir} lang={lang}>
       <header className={a.pageHead}>
-        <h1>التيمبليتس</h1>
+        <h1>{T.title}</h1>
       </header>
 
       <section className={m.panel}>
         <div className={m.panelHead}>
-          <h2>رفع تيمبليت جديد</h2>
+          <h2>{T.uploadTitle}</h2>
         </div>
         <p className={m.hint}>
-          فيديو جوجل فلو لازم يكون من غير أي كتابة، لأن الأسامي والتاريخ بيتكتبوا فوقه. MP4، طولي (9:16)، والأفضل
-          يكون 1–2 ميجا.
+          {T.uploadHint}
         </p>
 
         <form ref={formRef} className={a.form} onSubmit={upload}>
           <label className={m.field}>
-            <span>الفيديو (MP4)</span>
+            <span>{T.videoLabel}</span>
             <input
               type="file"
               accept="video/mp4,.mp4"
@@ -320,13 +319,13 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
               </div>
               <div className={a.previewInfo}>
                 <div>
-                  {mb(video.size)} ميجا
+                  {T.sizeMb(mb(video.size))}
                   {video.size > IDEAL_VIDEO_MB * 1024 * 1024 && (
-                    <span className={m.warn}> كبير شوية، هيتأخر يفتح على النت الضعيف. الأفضل تضغطه لـ 1–2 ميجا.</span>
+                    <span className={m.warn}>{T.bigFile}</span>
                   )}
                 </div>
                 <label className={m.field}>
-                  <span>صورة البداية (اختياري)</span>
+                  <span>{T.posterLabel}</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -334,22 +333,22 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
                     disabled={progress !== null}
                   />
                 </label>
-                {!poster && <span className={m.hint}>لو مارفعتش صورة، هناخد أول فريم من الفيديو.</span>}
+                {!poster && <span className={m.hint}>{T.posterAuto}</span>}
               </div>
             </div>
           )}
 
           <div className={a.twoCols}>
             <label className={m.field}>
-              <span>اسم التيمبليت</span>
+              <span>{T.templateName}</span>
               <input className={m.input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
             </label>
             <label className={m.field}>
-              <span>النوع (للبحث بس، العميل يقدر يختار أي تيمبليت)</span>
+              <span>{T.categoryUpload}</span>
               <select className={m.input} value={category} onChange={(e) => setCategory(e.target.value as Category)}>
                 {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => (
                   <option key={c} value={c}>
-                    {CATEGORY_LABELS[c]}
+                    {t.common.category[c]}
                   </option>
                 ))}
               </select>
@@ -357,8 +356,8 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
           </div>
 
           <fieldset className={a.colours}>
-            <legend>الألوان (اختارها على ألوان الفيديو)</legend>
-            {COLOUR_FIELDS.map(({ key, label, hint }) => (
+            <legend>{T.coloursUpload}</legend>
+            {COLOUR_FIELDS.map(({ key }) => (
               <label key={key} className={a.colour}>
                 <input
                   type="color"
@@ -366,8 +365,8 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
                   onChange={(e) => setTheme((th) => ({ ...th, [key]: e.target.value }))}
                 />
                 <span>
-                  {label}
-                  {hint && <small>{hint}</small>}
+                  {T.colours[key].label}
+                  {T.colours[key].hint && <small>{T.colours[key].hint}</small>}
                 </span>
               </label>
             ))}
@@ -375,28 +374,28 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
 
           <div className={a.sample} style={{ background: theme.surface, color: theme.text, borderColor: theme.accent }}>
             <span className={a.sampleSeal} style={{ background: theme.seal }} />
-            <strong>أحمد و سارة</strong>
-            <span style={{ color: theme.accent }}>تشرفنا بحضورك يا أستاذ محمود</span>
+            <strong>{T.sampleNames}</strong>
+            <span style={{ color: theme.accent }}>{T.sampleLine}</span>
           </div>
 
           {error && <p className={m.error}>{error}</p>}
 
           {progress !== null && (
-            <div className={a.progress} aria-label="نسبة الرفع">
+            <div className={a.progress} aria-label={T.uploadPercent}>
               <div style={{ width: `${progress}%` }} />
-              <span>{progress < 100 ? `بيترفع ${progress}%` : "بيتحفظ..."}</span>
+              <span>{progress < 100 ? T.uploading(progress) : T.saving}</span>
             </div>
           )}
 
           <button className={m.primary} type="submit" disabled={progress !== null || !video}>
-            رفع التيمبليت
+            {T.uploadButton}
           </button>
         </form>
       </section>
 
       <section className={m.panel}>
         <div className={m.panelHead}>
-          <h2>التيمبليتس ({templates.length})</h2>
+          <h2>{T.listTitle(templates.length)}</h2>
         </div>
         <div className={a.tabs}>
           {(["all", ...Object.keys(CATEGORY_LABELS)] as (Category | "all")[]).map((c) => (
@@ -407,56 +406,56 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
               aria-pressed={filter === c}
               onClick={() => setFilter(c)}
             >
-              {c === "all" ? "الكل" : CATEGORY_LABELS[c]}
+              {c === "all" ? t.common.all : t.common.category[c]}
             </button>
           ))}
         </div>
 
         {shown.length === 0 ? (
-          <p className={m.empty}>مافيش تيمبليتس هنا لسه.</p>
+          <p className={m.empty}>{T.empty}</p>
         ) : (
           <ul className={a.grid}>
-            {shown.map((t) => (
-              <li key={t.id} className={a.card}>
-                <div className={a.thumb} style={{ background: t.theme.background }}>
-                  {t.videoUrl ? (
-                    <video src={t.videoUrl} poster={t.posterUrl} muted playsInline loop preload="none" controls />
+            {shown.map((tpl) => (
+              <li key={tpl.id} className={a.card}>
+                <div className={a.thumb} style={{ background: tpl.theme.background }}>
+                  {tpl.videoUrl ? (
+                    <video src={tpl.videoUrl} poster={tpl.posterUrl} muted playsInline loop preload="none" controls />
                   ) : (
-                    <span className={a.noVideo} style={{ background: t.theme.seal }} />
+                    <span className={a.noVideo} style={{ background: tpl.theme.seal }} />
                   )}
                 </div>
                 <div className={a.cardBody}>
                   <strong>
-                    {t.name}
-                    {t.badge && (
-                      <span className={a.badgeTag} data-badge={t.badge}>
-                        {BADGE_LABELS[t.badge]}
+                    {tpl.name}
+                    {tpl.badge && (
+                      <span className={a.badgeTag} data-badge={tpl.badge}>
+                        {t.common.badge[tpl.badge]}
                       </span>
                     )}
                   </strong>
                   <span className={m.hint}>
-                    {CATEGORY_LABELS[t.category]}
-                    {!t.createdAt && " · الظرف الافتراضي"}
-                    {(usage[t.id] ?? 0) > 0 && ` · ${usage[t.id]} دعوة`}
+                    {t.common.category[tpl.category]}
+                    {!tpl.createdAt && T.defaultEnvelope}
+                    {(usage[tpl.id] ?? 0) > 0 && T.invitesCount(usage[tpl.id])}
                   </span>
                   <div className={a.swatches}>
                     {COLOUR_FIELDS.map(({ key }) => (
-                      <span key={key} style={{ background: t.theme[key] }} title={key} />
+                      <span key={key} style={{ background: tpl.theme[key] }} title={key} />
                     ))}
                   </div>
                   <div className={m.inlineActions}>
-                    <a className={m.secondary} href={`/admin/templates/${t.id}`} target="_blank" rel="noreferrer">
-                      <Icon name="eye" size={16} /> معاينة
+                    <a className={m.secondary} href={`/admin/templates/${tpl.id}`} target="_blank" rel="noreferrer">
+                      <Icon name="eye" size={16} /> {T.preview}
                     </a>
-                    {t.createdAt && (
-                      <button type="button" className={m.secondary} onClick={() => setArtForId(t.id)}>
-                        <Icon name="edit" size={16} /> تعديل
-                        {t.art && Object.keys(t.art).length > 0 && <span className={a.artCount}>{Object.keys(t.art).length}</span>}
+                    {tpl.createdAt && (
+                      <button type="button" className={m.secondary} onClick={() => setArtForId(tpl.id)}>
+                        <Icon name="edit" size={16} /> {T.edit}
+                        {tpl.art && Object.keys(tpl.art).length > 0 && <span className={a.artCount}>{Object.keys(tpl.art).length}</span>}
                       </button>
                     )}
-                    {t.createdAt && (
-                      <button type="button" className={m.linkBtn} onClick={() => remove(t)}>
-                        مسح
+                    {tpl.createdAt && (
+                      <button type="button" className={m.linkBtn} onClick={() => remove(tpl)}>
+                        {T.delete}
                       </button>
                     )}
                   </div>
@@ -469,22 +468,22 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
 
       {artFor && (
         <div className={a.artBackdrop} onClick={(e) => e.target === e.currentTarget && setArtForId(null)}>
-          <div className={a.artDialog} role="dialog" aria-modal="true" aria-label={`تعديل ${artFor.name}`}>
+          <div className={a.artDialog} role="dialog" aria-modal="true" aria-label={T.editAria(artFor.name)}>
             <header className={a.artHead}>
-              <h2>تعديل: {artFor.name}</h2>
-              <button type="button" className={m.linkBtn} onClick={() => setArtForId(null)} aria-label="اقفل">
+              <h2>{T.editTitle(artFor.name)}</h2>
+              <button type="button" className={m.linkBtn} onClick={() => setArtForId(null)} aria-label={t.common.close}>
                 <Icon name="x" />
               </button>
             </header>
             <TemplateDetailsForm
               key={artFor.id}
               template={artFor}
-              onSaved={(t) => setTemplates((list) => list.map((x) => (x.id === t.id ? t : x)))}
+              onSaved={(saved) => setTemplates((list) => list.map((x) => (x.id === saved.id ? saved : x)))}
             />
-            <h3 className={a.artSection}>رسومات الصفحة (اختياري)</h3>
-            <TemplateArt template={artFor} onChange={(t) => setTemplates((list) => list.map((x) => (x.id === t.id ? t : x)))} />
+            <h3 className={a.artSection}>{T.artSection}</h3>
+            <TemplateArt template={artFor} onChange={(saved) => setTemplates((list) => list.map((x) => (x.id === saved.id ? saved : x)))} />
             <a className={m.primary} href={`/admin/templates/${artFor.id}`} target="_blank" rel="noreferrer">
-              <Icon name="eye" size={16} /> شوف الشكل في المعاينة
+              <Icon name="eye" size={16} /> {T.seeInPreview}
             </a>
           </div>
         </div>

@@ -1,0 +1,48 @@
+import { section } from "./define";
+
+export const settings = section(
+  {
+    errors: {
+      brand_required: "اكتب اسم البراند.",
+      whatsapp_invalid: "رقم الواتساب مش مظبوط (مثلاً 01001234567).",
+      facebook_invalid: "لينك فيسبوك لازم يبدأ بـ https://facebook.com/",
+      instagram_invalid: "لينك إنستجرام لازم يبدأ بـ https://instagram.com/",
+      tiktok_invalid: "لينك تيك توك لازم يبدأ بـ https://tiktok.com/",
+    } as Record<string, string>,
+    saved: "اتحفظ. الموقع اتحدث.",
+    saveFailed: "ماتحفظش. جرب تاني.",
+    title: "إعدادات الموقع",
+    brandPanel: "البراند والتواصل",
+    brand: "اسم البراند",
+    whatsapp: "رقم الواتساب",
+    socialsPanel: "السوشيال ميديا (بتظهر في الفوتر)",
+    facebook: "فيسبوك",
+    instagram: "إنستجرام",
+    tiktok: "تيك توك",
+    leaveEmpty: "سيب الخانة فاضية لو مش عايزها تظهر.",
+    saving: "بيتحفظ...",
+    save: "حفظ",
+  },
+  {
+    errors: {
+      brand_required: "Enter the brand name.",
+      whatsapp_invalid: "The WhatsApp number isn't valid (for example 01001234567).",
+      facebook_invalid: "The Facebook link must start with https://facebook.com/",
+      instagram_invalid: "The Instagram link must start with https://instagram.com/",
+      tiktok_invalid: "The TikTok link must start with https://tiktok.com/",
+    } as Record<string, string>,
+    saved: "Saved. The site is updated.",
+    saveFailed: "Couldn't save. Try again.",
+    title: "Site settings",
+    brandPanel: "Brand and contact",
+    brand: "Brand name",
+    whatsapp: "WhatsApp number",
+    socialsPanel: "Social media (shown in the footer)",
+    facebook: "Facebook",
+    instagram: "Instagram",
+    tiktok: "TikTok",
+    leaveEmpty: "Leave a field empty if you don't want it to appear.",
+    saving: "Saving...",
+    save: "Save",
+  },
+);

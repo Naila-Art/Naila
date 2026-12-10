@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import m from "../manage/manage.module.css";
 import a from "./admin.module.css";
 import { UploadError, postJson } from "@/lib/upload-client";
+import { useAdmin } from "./AdminLang";
+import type { AdminDict } from "@/lib/admin-i18n";
 
 interface User {
   id: string;
@@ -12,21 +14,19 @@ interface User {
   createdAt: string;
 }
 
-const ERRORS: Record<string, string> = {
-  weak_password: "الباسورد لازم يبقى 8 حروف أو أكتر.",
-  invalid_email: "الإيميل مش مظبوط.",
-  name_required: "اكتب الاسم.",
-  email_taken: "الإيميل ده عليه حساب.",
-  wrong_password: "الباسورد الحالي غلط.",
-  cannot_remove_self: "مينفعش تمسح حسابك.",
-  last_admin: "مينفعش تمسح آخر حساب.",
-  invalid_code: "كود الإعداد غلط.",
-  locked: "محاولات غلط كتير. استنى 10 دقايق وجرب تاني.",
-};
-const text = (err: unknown) => ERRORS[err instanceof UploadError ? err.code : ""] ?? "حصلت مشكلة. جرب تاني.";
+const errorMap = (t: AdminDict): Record<string, string> => ({
+  ...t.team.errors,
+  weak_password: t.common.weakPassword,
+  invalid_code: t.common.invalidCode,
+  locked: t.common.locked,
+});
 
-/** Team accounts for the dashboard. Everyone can sign in; money needs the separate finance password. */
+/** Team accounts for the dashboard. Everyone can sign in. */
 export default function TeamAdmin({ initial, meId }: { initial: User[]; meId: string }) {
+  const { t, lang, dir } = useAdmin();
+  const T = t.team;
+  const ERRORS = errorMap(t);
+  const text = (err: unknown) => ERRORS[err instanceof UploadError ? err.code : ""] ?? t.common.genericError;
   const [users, setUsers] = useState(initial);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,24 +47,24 @@ export default function TeamAdmin({ initial, meId }: { initial: User[]; meId: st
       setEmail("");
       setPassword("");
       setCode("");
-      setMsg({ ok: true, t: `اتضاف ${user.name}. ابعتله الإيميل والباسورد.` });
+      setMsg({ ok: true, t: T.added(user.name) });
     } catch (err) {
       setMsg({ ok: false, t: text(err) });
     }
   }
 
   async function remove(u: User) {
-    if (!confirm(`تمسح حساب ${u.name}؟ مش هيقدر يدخل الداشبورد تاني.`)) return;
+    if (!confirm(T.confirmRemove(u.name))) return;
     const res = await fetch(`/api/admin/team?id=${encodeURIComponent(u.id)}`, { method: "DELETE" });
     if (res.ok) setUsers((list) => list.filter((x) => x.id !== u.id));
-    else setMsg({ ok: false, t: ERRORS[((await res.json().catch(() => ({}))) as { error?: string }).error ?? ""] ?? "ماتمسحش." });
+    else setMsg({ ok: false, t: ERRORS[((await res.json().catch(() => ({}))) as { error?: string }).error ?? ""] ?? T.removeFailed });
   }
 
   async function changePassword(e: FormEvent) {
     e.preventDefault();
     try {
       await postJson("/api/admin/team", { current, next }, "PATCH");
-      setPwMsg({ ok: true, t: "الباسورد اتغير." });
+      setPwMsg({ ok: true, t: T.changed });
       setCurrent("");
       setNext("");
     } catch (err) {
@@ -73,20 +73,20 @@ export default function TeamAdmin({ initial, meId }: { initial: User[]; meId: st
   }
 
   return (
-    <main className={`${m.page} ${a.wide}`} dir="rtl" lang="ar">
+    <main className={`${m.page} ${a.wide}`} dir={dir} lang={lang}>
       <header className={a.pageHead}>
-        <h1>الفريق</h1>
+        <h1>{T.title}</h1>
       </header>
 
       <div className={a.twoPanels}>
         <section className={m.panel}>
-          <h2>الحسابات ({users.length})</h2>
+          <h2>{T.accounts(users.length)}</h2>
           <ul className={m.simpleList}>
             {users.map((u) => (
               <li key={u.id}>
                 <span>
                   <strong>{u.name}</strong>
-                  {u.id === meId && " (أنت)"}
+                  {u.id === meId && T.you}
                   <br />
                   <small className={m.hint} dir="ltr">
                     {u.email}
@@ -94,7 +94,7 @@ export default function TeamAdmin({ initial, meId }: { initial: User[]; meId: st
                 </span>
                 {u.id !== meId && (
                   <button type="button" className={m.linkBtn} onClick={() => remove(u)}>
-                    مسح
+                    {T.remove}
                   </button>
                 )}
               </li>
@@ -103,37 +103,37 @@ export default function TeamAdmin({ initial, meId }: { initial: User[]; meId: st
         </section>
 
         <form className={m.panel} onSubmit={add}>
-          <h2>إضافة حد للفريق</h2>
+          <h2>{T.addTitle}</h2>
           <label className={m.field}>
-            <span>الاسم</span>
+            <span>{T.name}</span>
             <input className={m.input} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
           </label>
           <label className={m.field}>
-            <span>الإيميل</span>
+            <span>{T.email}</span>
             <input className={m.input} type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required />
           </label>
           <label className={m.field}>
-            <span>باسورد مبدئي (8 حروف أو أكتر)</span>
+            <span>{T.initialPassword}</span>
             <input className={m.input} type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} required />
           </label>
           <label className={m.field}>
-            <span>كود الإعداد</span>
+            <span>{T.setupCode}</span>
             <input className={m.input} type="password" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" required />
           </label>
-          <p className={m.hint}>أي حساب جديد محتاج كود الإعداد. موجود في ملف SETUP-CODE.txt عند صاحب المشروع.</p>
+          <p className={m.hint}>{T.setupCodeHint}</p>
           {msg && <p className={msg.ok ? m.ok : m.error}>{msg.t}</p>}
           <button className={m.primary} type="submit">
-            إضافة
+            {T.add}
           </button>
         </form>
 
         <form className={m.panel} onSubmit={changePassword}>
-          <h2>تغيير الباسورد بتاعي</h2>
-          <input className={m.input} type="password" dir="ltr" placeholder="الباسورد الحالي" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
-          <input className={m.input} type="password" dir="ltr" placeholder="الباسورد الجديد" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={8} required />
+          <h2>{T.myPasswordTitle}</h2>
+          <input className={m.input} type="password" dir="ltr" placeholder={T.currentPlaceholder} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+          <input className={m.input} type="password" dir="ltr" placeholder={T.newPlaceholder} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={8} required />
           {pwMsg && <p className={pwMsg.ok ? m.ok : m.error}>{pwMsg.t}</p>}
           <button className={m.primary} type="submit">
-            حفظ
+            {T.save}
           </button>
         </form>
       </div>

@@ -14,46 +14,30 @@ import {
   type StepText,
 } from "@/lib/pricing";
 import { UploadError, postJson } from "@/lib/upload-client";
+import { useAdmin } from "./AdminLang";
+import type { AdminDict } from "@/lib/admin-i18n";
 
-const ERRORS: Record<string, string> = {
-  need_self_serve: "لازم باقة 1 أو 2 تفضل شغالة، عشان الموقع يقدر يبيع.",
-  steps_count: "لازم يبقى فيه 3 نقط بالظبط.",
-  music_addon_price: "سعر إضافة تغيير الموسيقى لازم يبقى رقم صحيح.",
-};
-
-function errorText(code: string): string {
-  if (ERRORS[code]) return ERRORS[code];
+function errorText(t: AdminDict["pricing"], code: string): string {
+  if (t.errors[code]) return t.errors[code];
   const pkg = code.match(/^package_(\d)_(name|price|points|pointsEn)$/);
-  if (pkg) {
-    const what =
-      pkg[2] === "name"
-        ? "الاسم فاضي أو طويل"
-        : pkg[2] === "price"
-          ? "السعر لازم يبقى رقم صحيح"
-          : pkg[2] === "pointsEn"
-            ? "المميزات بالإنجليزي كتير أو طويلة (8 نقط بحد أقصى)"
-            : "النقط كتير أو طويلة (8 نقط بحد أقصى)";
-    return `باقة ${pkg[1]}: ${what}.`;
-  }
+  if (pkg) return t.pkgError(pkg[1], pkg[2] as "name" | "price" | "points" | "pointsEn");
   const step = code.match(/^step_(\d)_(ar|en)_(title|body)$/);
-  if (step) {
-    const lang = step[2] === "ar" ? "العربي" : "الإنجليزي";
-    const what = step[3] === "title" ? "العنوان فاضي أو طويل (80 حرف)" : "الشرح فاضي أو طويل (240 حرف)";
-    return `نقطة ${step[1]} (${lang}): ${what}.`;
-  }
-  return "ماتحفظش. جرب تاني.";
+  if (step) return t.stepError(step[1], step[2] as "ar" | "en", step[3] as "title" | "body");
+  return t.saveFailed;
 }
 
 /** Whole numbers only; empty input stays editable while typing. */
 const toNumber = (v: string) => (v.trim() === "" ? NaN : Number(v));
 
-function describe(id: PackageInfo["id"]): string {
-  const who = isSelfServe(id) ? "العميل بيعملها من الموقع" : "فريقنا بيعملها (طلب)";
-  return hasNamedGuests(id) ? `${who} · فيها دعوة باسم كل ضيف` : who;
+function describe(t: AdminDict["pricing"], id: PackageInfo["id"]): string {
+  const who = isSelfServe(id) ? t.selfServe : t.teamMade;
+  return hasNamedGuests(id) ? t.namedGuests(who) : who;
 }
 
 /** Packages and prices. Saved prices apply to new orders only. */
 export default function PricingAdmin({ initial }: { initial: Pricing }) {
+  const { t, lang, dir } = useAdmin();
+  const P = t.pricing;
   const [p, setP] = useState<Pricing>(initial);
   const [saved, setSaved] = useState<Pricing>(initial);
   const [busy, setBusy] = useState(false);
@@ -85,20 +69,20 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
       const { pricing } = await postJson<{ pricing: Pricing }>(`/api/admin/pricing`, { pricing: p }, "PUT");
       setP(pricing);
       setSaved(pricing);
-      setMsg({ ok: true, text: "اتحفظ. الأسعار الجديدة ظاهرة على الموقع دلوقتي." });
+      setMsg({ ok: true, text: P.saved });
     } catch (err) {
-      setMsg({ ok: false, text: errorText(err instanceof UploadError ? err.code : "") });
+      setMsg({ ok: false, text: errorText(P, err instanceof UploadError ? err.code : "") });
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <main className={`${m.page} ${a.wide}`} dir="rtl" lang="ar">
+    <main className={`${m.page} ${a.wide}`} dir={dir} lang={lang}>
       <header className={a.pageHead}>
-        <h1>الباقات والأسعار</h1>
+        <h1>{P.title}</h1>
         <p className={m.hint}>
-          التغيير بيطبق على الطلبات الجديدة بس. الطلبات القديمة بتفضل بسعرها. في كل الباقات ببلاش: {INCLUDED_IN_ALL.join(" · ")}.
+          {P.intro((lang === "ar" ? INCLUDED_IN_ALL : P.includedAll).join(" · "))}
         </p>
       </header>
 
@@ -107,21 +91,21 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
           <section key={pk.id} className={m.panel} data-off={!pk.active}>
             <div className={m.panelHead}>
               <h2>
-                باقة {pk.id}
-                <small className={m.hint}> · {describe(pk.id)}</small>
+                {P.package(pk.id)}
+                <small className={m.hint}> · {describe(P, pk.id)}</small>
               </h2>
               <label className={m.checkRow}>
                 <input type="checkbox" checked={pk.active} onChange={(e) => setPkg(pk.id, { active: e.target.checked })} />
-                <span>{pk.active ? "معروضة" : "مخفية"}</span>
+                <span>{pk.active ? P.shown : P.hidden}</span>
               </label>
             </div>
             <div className={a.twoCols}>
               <label className={m.field}>
-                <span>الاسم</span>
+                <span>{P.name}</span>
                 <input className={m.input} value={pk.name} maxLength={40} onChange={(e) => setPkg(pk.id, { name: e.target.value })} />
               </label>
               <label className={m.field}>
-                <span>السعر (جنيه)</span>
+                <span>{P.priceEgp}</span>
                 <input
                   className={m.input}
                   type="number"
@@ -134,7 +118,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
               </label>
             </div>
             <label className={m.field}>
-              <span>كلمة قبل السعر (اختياري، زي &quot;تبدأ من&quot;)</span>
+              <span>{P.priceNote}</span>
               <input
                 className={m.input}
                 value={pk.priceNote ?? ""}
@@ -143,7 +127,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
               />
             </label>
             <label className={m.field}>
-              <span>المميزات (كل سطر نقطة، لحد 8)</span>
+              <span>{P.points}</span>
               <textarea
                 className={m.input}
                 rows={Math.max(3, pk.points.length + 1)}
@@ -152,13 +136,13 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
               />
             </label>
             <label className={m.field}>
-              <span>المميزات بالإنجليزي (للزوار اللي فاتحين الموقع إنجليزي، كل سطر نقطة)</span>
+              <span>{P.pointsEn}</span>
               <textarea
                 className={m.input}
                 dir="ltr"
                 rows={Math.max(3, (pk.pointsEn?.length ?? 0) + 1)}
                 value={(pk.pointsEn ?? []).join("\n")}
-                placeholder="Leave empty to use the built-in English text"
+                placeholder={P.pointsEnPlaceholder}
                 onChange={(e) => setPkg(pk.id, { pointsEn: e.target.value.split("\n") })}
               />
             </label>
@@ -171,12 +155,12 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
               <span className={a.musicPanelIcon} aria-hidden="true">
                 <Music size={17} strokeWidth={1.6} />
               </span>
-              <span>إضافة مكتبة الألحان — للباقة الأولى</span>
+              <span>{P.musicTitle}</span>
             </h2>
           </div>
           <div className={a.twoCols}>
             <label className={m.field}>
-              <span>سعر الإضافة (جنيه)</span>
+              <span>{P.addonPrice}</span>
               <input
                 className={m.input}
                 type="number"
@@ -188,10 +172,8 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
               />
             </label>
             <div className={a.addonInfoNote}>
-              <strong>سلوك الباقات مع الموسيقى</strong>
-              <p className={m.hint}>
-                الباقة الأولى تشغّل موسيقى التصميم الافتراضية تلقائياً؛ وتفعيل هذه الإضافة يفتح للعميل اختيار أي مقطوعة من المكتبة أو الدخول الصامت (بينما تأتي المكتبة مشمولة مجاناً في الباقات ٢–٤).
-              </p>
+              <strong>{P.musicBehaviourTitle}</strong>
+              <p className={m.hint}>{P.musicBehaviour}</p>
             </div>
           </div>
         </section>
@@ -199,16 +181,16 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
         <section className={m.panel}>
           <div className={m.panelHead}>
             <h2>
-              النقط التلاتة تحت الباقات
-              <small className={m.hint}> · ظاهرة في كارت الأسعار على الصفحة الرئيسية</small>
+              {P.stepsTitle}
+              <small className={m.hint}>{P.stepsSub}</small>
             </h2>
           </div>
           {p.steps.map((step, i) => (
             <fieldset key={i} className={a.stepFields}>
-              <legend>نقطة {i + 1}</legend>
+              <legend>{P.step(i + 1)}</legend>
               <div className={a.twoCols}>
                 <label className={m.field}>
-                  <span>العنوان (عربي)</span>
+                  <span>{P.titleAr}</span>
                   <input
                     className={m.input}
                     value={step.ar.title}
@@ -217,7 +199,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
                   />
                 </label>
                 <label className={m.field}>
-                  <span>Title (English)</span>
+                  <span>{P.titleEn}</span>
                   <input
                     className={m.input}
                     dir="ltr"
@@ -227,7 +209,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
                   />
                 </label>
                 <label className={m.field}>
-                  <span>الشرح (عربي)</span>
+                  <span>{P.bodyAr}</span>
                   <textarea
                     className={m.input}
                     rows={3}
@@ -237,7 +219,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
                   />
                 </label>
                 <label className={m.field}>
-                  <span>Description (English)</span>
+                  <span>{P.bodyEn}</span>
                   <textarea
                     className={m.input}
                     dir="ltr"
@@ -260,19 +242,19 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
           )}
           <div className={m.inlineActions}>
             <button className={m.primary} type="submit" disabled={busy || !dirty}>
-              {busy ? "بيتحفظ..." : dirty ? "حفظ التغييرات" : "مافيش تغييرات"}
+              {busy ? P.saving : dirty ? P.saveChanges : P.noChanges}
             </button>
             {dirty && (
               <button type="button" className={m.secondary} onClick={() => setP(saved)}>
-                تراجع
+                {P.undo}
               </button>
             )}
             <button
               type="button"
               className={m.linkBtn}
-              onClick={() => confirm("ترجّع الباقات والأسعار الأصلية؟ (لسه محتاجة حفظ)") && setP(DEFAULT_PRICING)}
+              onClick={() => confirm(P.confirmReset) && setP(DEFAULT_PRICING)}
             >
-              الأسعار الأصلية
+              {P.resetPrices}
             </button>
           </div>
         </div>

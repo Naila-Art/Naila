@@ -1,0 +1,46 @@
+import { section } from "./define";
+
+export const shell = section(
+  {
+    title: "داشبورد الإدارة",
+    welcome: (name: string) => `أهلاً ${name}`,
+    menu: "القايمة",
+    closeMenu: "اقفل القايمة",
+    pendingPill: (n: number) => `${n} مستني تأكيد`,
+    site: "الموقع",
+    logout: "تسجيل خروج",
+    links: {
+      home: "الرئيسية",
+      orders: "الطلبات",
+      finance: "الحسابات",
+      payments: "طرق الدفع",
+      pricing: "الباقات والأسعار",
+      templates: "التيمبليتس",
+      music: "المزيكا",
+      team: "الفريق",
+      settings: "إعدادات الموقع",
+    },
+    loginTitle: "تسجيل الدخول",
+  },
+  {
+    title: "Admin dashboard",
+    welcome: (name: string) => `Welcome, ${name}`,
+    menu: "Menu",
+    closeMenu: "Close menu",
+    pendingPill: (n: number) => `${n} awaiting confirmation`,
+    site: "Website",
+    logout: "Log out",
+    links: {
+      home: "Home",
+      orders: "Orders",
+      finance: "Finance",
+      payments: "Payment methods",
+      pricing: "Packages & pricing",
+      templates: "Templates",
+      music: "Music",
+      team: "Team",
+      settings: "Site settings",
+    },
+    loginTitle: "Sign in",
+  },
+);

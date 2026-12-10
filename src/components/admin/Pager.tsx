@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import p from "./pager.module.css";
 import Icon from "../Icon";
+import { useAdmin } from "./AdminLang";
 
 export const PAGE_SIZES = [20, 50, 100] as const;
 
@@ -32,8 +33,6 @@ function pageList(page: number, pages: number): (number | null)[] {
   return out;
 }
 
-const fmt = (n: number) => n.toLocaleString("ar-EG");
-
 export default function Pager({
   page,
   pages,
@@ -43,19 +42,21 @@ export default function Pager({
   setSize,
   label,
 }: ReturnType<typeof usePaged<unknown>> & { label: string }) {
+  const { t, locale, dir } = useAdmin();
+  const fmt = (n: number) => n.toLocaleString(locale);
   if (total <= PAGE_SIZES[0]) return null;
   const from = (page - 1) * size + 1;
   const to = Math.min(page * size, total);
 
   return (
-    <nav className={p.pager} aria-label={`صفحات ${label}`}>
+    <nav className={p.pager} aria-label={t.pager.pagesOf(label)}>
       <span className={p.range}>
-        {fmt(from)}–{fmt(to)} من {fmt(total)}
+        {t.pager.range(fmt(from), fmt(to), fmt(total))}
       </span>
 
       <div className={p.pages}>
-        <button type="button" className={p.step} onClick={() => setPage(page - 1)} disabled={page <= 1} aria-label="الصفحة اللي قبل">
-          <Icon name="arrowRight" size={16} />
+        <button type="button" className={p.step} onClick={() => setPage(page - 1)} disabled={page <= 1} aria-label={t.pager.prev}>
+          <Icon name={dir === "rtl" ? "arrowRight" : "arrowLeft"} size={16} />
         </button>
         {pageList(page, pages).map((n, i) =>
           n === null ? (
@@ -74,13 +75,13 @@ export default function Pager({
             </button>
           ),
         )}
-        <button type="button" className={p.step} onClick={() => setPage(page + 1)} disabled={page >= pages} aria-label="الصفحة اللي بعد">
-          <Icon name="arrowLeft" size={16} />
+        <button type="button" className={p.step} onClick={() => setPage(page + 1)} disabled={page >= pages} aria-label={t.pager.next}>
+          <Icon name={dir === "rtl" ? "arrowLeft" : "arrowRight"} size={16} />
         </button>
       </div>
 
       <label className={p.size}>
-        في الصفحة
+        {t.pager.perPage}
         <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
           {PAGE_SIZES.map((s) => (
             <option key={s} value={s}>

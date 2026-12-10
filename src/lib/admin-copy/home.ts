@@ -1,0 +1,36 @@
+import { section } from "./define";
+
+export const home = section(
+  {
+    title: "الرئيسية",
+    clients: "العملاء",
+    newThisMonth: (n: number) => `${n} جديد الشهر ده`,
+    paidThisMonth: "طلبات مدفوعة الشهر ده",
+    awaitingPayment: "مستني تأكيد الدفع",
+    unpaidDrafts: "دعوات معمولة ومادفعتش",
+    needsYou: "محتاج منك",
+    todoPending: "تحويلات مستنية تأكيد",
+    todoCustom: "طلبات الباقة الخاصة الجديدة",
+    todoChanges: "طلبات تعديل من العملاء",
+    todoUnpaid: "دعوات معمولة ومادفعتش لسه",
+    moneyBefore: "الفلوس والحسابات في صفحة ",
+    moneyLink: "الحسابات",
+    moneyAfter: ".",
+  },
+  {
+    title: "Home",
+    clients: "Clients",
+    newThisMonth: (n: number) => `${n} new this month`,
+    paidThisMonth: "Paid orders this month",
+    awaitingPayment: "Awaiting payment confirmation",
+    unpaidDrafts: "Invitations made but not paid",
+    needsYou: "Needs your attention",
+    todoPending: "Transfers awaiting confirmation",
+    todoCustom: "New custom package requests",
+    todoChanges: "Change requests from clients",
+    todoUnpaid: "Invitations made but not paid yet",
+    moneyBefore: "Money and accounts are on the ",
+    moneyLink: "Finance",
+    moneyAfter: " page.",
+  },
+);

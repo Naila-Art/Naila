@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { getAdminLang } from "@/lib/admin-lang-server";
 import AdminOrders, { type OrderRow } from "@/components/admin/AdminOrders";
 import { getPricing, listChangeRequests, listEvents, listOrders, listPaymentMethods } from "@/lib/store";
 import { isoToCairoLocal } from "@/lib/time";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OrdersPage({ searchParams }: Props) {
   const { f } = await searchParams;
+  const lang = await getAdminLang();
   const [orders, events, changes, pricing, methods] = await Promise.all([
     listOrders(),
     listEvents(),
@@ -25,7 +27,7 @@ export default async function OrdersPage({ searchParams }: Props) {
     return {
       order: o,
       event: e && {
-        couple: `${e.partnerA} و ${e.partnerB}`,
+        couple: `${e.partnerA} ${lang === "ar" ? "و" : "&"} ${e.partnerB}`,
         date: e.date,
         slug: e.slug,
         manageToken: e.manageToken,

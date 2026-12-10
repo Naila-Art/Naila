@@ -6,6 +6,8 @@ import Icon from "../Icon";
 import Pager, { usePaged } from "./Pager";
 import DateTimePicker from "../DateTimePicker";
 import { toCsv } from "@/lib/guests";
+import { useAdmin } from "./AdminLang";
+import type { AdminDict } from "@/lib/admin-i18n";
 
 export interface FinanceRow {
   id: string;
@@ -25,27 +27,9 @@ export interface FinanceRow {
 type Range = "today" | "7d" | "30d" | "month" | "lastMonth" | "year" | "all" | "custom";
 type Status = "all" | "paid" | "pending" | "unpaid" | "cancelled";
 
-const RANGES: { id: Range; label: string }[] = [
-  { id: "today", label: "النهارده" },
-  { id: "7d", label: "آخر 7 أيام" },
-  { id: "30d", label: "آخر 30 يوم" },
-  { id: "month", label: "الشهر ده" },
-  { id: "lastMonth", label: "الشهر اللي فات" },
-  { id: "year", label: "السنة دي" },
-  { id: "all", label: "كل الوقت" },
-  { id: "custom", label: "من لـ" },
-];
+const RANGES: Range[] = ["today", "7d", "30d", "month", "lastMonth", "year", "all", "custom"];
+const STATUSES: Status[] = ["all", "paid", "pending", "unpaid", "cancelled"];
 
-const STATUSES: { id: Status; label: string }[] = [
-  { id: "all", label: "كل الحالات" },
-  { id: "paid", label: "مدفوع" },
-  { id: "pending", label: "مستني تأكيد" },
-  { id: "unpaid", label: "مش مدفوع" },
-  { id: "cancelled", label: "ملغي / مرتجع" },
-];
-
-const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-const egp = (n: number) => `${Math.round(n).toLocaleString("en-US")} ج.م`;
 const DAY = 864e5;
 
 function statusOf(r: FinanceRow): Exclude<Status, "all"> {
@@ -96,7 +80,7 @@ interface Bucket {
 }
 
 /** Days for spans up to ~2 months, months beyond. */
-function buckets(start: Date, end: Date, rows: FinanceRow[], trimToData: boolean): Bucket[] {
+function buckets(start: Date, end: Date, rows: FinanceRow[], trimToData: boolean, MONTHS: string[]): Bucket[] {
   // "All time" starts at the first order; a chosen range always shows its whole span.
   const firstData = rows.length ? Math.min(...rows.map((r) => dateOf(r).getTime())) : start.getTime();
   const s = trimToData ? new Date(Math.max(start.getTime(), new Date(firstData).setHours(0, 0, 0, 0))) : start;
@@ -153,7 +137,7 @@ function niceTicks(max: number): number[] {
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString("en-US", { maximumFractionDigits: 1 })}k` : String(n));
 
 /** Revenue over time: one series, area + 2px line, crosshair tooltip. */
-function RevenueChart({ data }: { data: Bucket[] }) {
+function RevenueChart({ data, egp, label }: { data: Bucket[]; egp: (n: number) => string; label: string }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const H = 240;
@@ -170,7 +154,7 @@ function RevenueChart({ data }: { data: Bucket[] }) {
 
   return (
     <div ref={ref} className={f.chart} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={H} role="img" aria-label="الإيراد على مدار الفترة" style={{ direction: "ltr" }}>
+      <svg width={width} height={H} role="img" aria-label={label} style={{ direction: "ltr" }}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} className={f.grid} />
@@ -221,7 +205,7 @@ function RevenueChart({ data }: { data: Bucket[] }) {
 }
 
 /** Orders made per bucket: thin bars, rounded tops, 2px gaps, per-bar tooltip. */
-function OrdersChart({ data }: { data: Bucket[] }) {
+function OrdersChart({ data, label, count }: { data: Bucket[]; label: string; count: (n: number) => string }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const H = 200;
@@ -237,7 +221,7 @@ function OrdersChart({ data }: { data: Bucket[] }) {
 
   return (
     <div ref={ref} className={f.chart} onMouseLeave={() => setHover(null)}>
-      <svg width={width} height={H} role="img" aria-label="عدد الطلبات على مدار الفترة" style={{ direction: "ltr" }}>
+      <svg width={width} height={H} role="img" aria-label={label} style={{ direction: "ltr" }}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} className={f.grid} />
@@ -270,7 +254,7 @@ function OrdersChart({ data }: { data: Bucket[] }) {
       </svg>
       {hover !== null && (
         <div className={f.tooltip} style={{ left: Math.min(Math.max(pad.l + slot * hover + slot / 2, 70), width - 70) }}>
-          <strong>{data[hover].orders} طلب</strong>
+          <strong>{count(data[hover].orders)}</strong>
           <span>{data[hover].label}</span>
         </div>
       )}
@@ -279,9 +263,9 @@ function OrdersChart({ data }: { data: Bucket[] }) {
 }
 
 /** Ranked horizontal bars with the value written at the end (magnitude, one hue). */
-function BarList({ items }: { items: { label: string; value: number; sub: string }[] }) {
+function BarList({ items, egp, empty }: { items: { label: string; value: number; sub: string }[]; egp: (n: number) => string; empty: string }) {
   const max = Math.max(...items.map((i) => i.value), 1);
-  if (items.every((i) => i.value === 0)) return <p className={f.empty}>مافيش فلوس في الفترة دي.</p>;
+  if (items.every((i) => i.value === 0)) return <p className={f.empty}>{empty}</p>;
   return (
     <ul className={f.barList}>
       {items.map((i) => (
@@ -300,8 +284,8 @@ function BarList({ items }: { items: { label: string; value: number; sub: string
   );
 }
 
-const dateFmt = (iso: string) =>
-  new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+const dateFmt = (locale: string, iso: string) =>
+  new Intl.DateTimeFormat(locale, { timeZone: "Africa/Cairo", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 
 /** The finance dashboard: filters in one row, KPIs, revenue and orders over time, breakdowns, transactions. */
 export default function FinanceDashboard({
@@ -313,6 +297,10 @@ export default function FinanceDashboard({
   packages: { id: number; name: string }[];
   methods: { id: string; name: string }[];
 }) {
+  const { t, locale, lang } = useAdmin();
+  const F: AdminDict["finance"] = t.finance;
+  const egp = (n: number) => F.egp(Math.round(n).toLocaleString("en-US"));
+  const dateOf2 = (iso: string) => dateFmt(locale, iso);
   const [range, setRange] = useState<Range>("month");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -345,37 +333,37 @@ export default function FinanceDashboard({
   const conversion = created ? Math.round((filtered.filter((r) => r.payment === "paid").length / created) * 100) : 0;
   const trim = range === "all" || (range === "custom" && !from);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- start/end derive from range/from/to
-  const series = useMemo(() => buckets(start, end, filtered, trim), [filtered, range, from, to]);
+  const series = useMemo(() => buckets(start, end, filtered, trim, F.months), [filtered, range, from, to]);
 
   const byPackage = packages.map((p) => {
     const list = paid.filter((r) => r.packageId === p.id);
-    return { label: p.name, value: list.reduce((s, r) => s + r.total, 0), sub: `${list.length} طلب` };
+    return { label: p.name, value: list.reduce((s, r) => s + r.total, 0), sub: F.ordersCount(list.length) };
   });
   const byMethod = methods
     .map((pm) => {
       const list = paid.filter((r) => r.method === pm.id);
-      return { label: pm.name, value: list.reduce((s, r) => s + r.total, 0), sub: `${list.length} طلب` };
+      return { label: pm.name, value: list.reduce((s, r) => s + r.total, 0), sub: F.ordersCount(list.length) };
     })
     .filter((i) => i.value > 0)
     .sort((x, y) => y.value - x.value);
 
   function exportCsv() {
     const csv = toCsv([
-      ["التاريخ", "العميل", "الدعوة", "الباقة", "المبلغ", "الحالة", "طريقة الدفع"],
+      F.csvHeader,
       ...filtered.map((r) => [
-        dateFmt(r.paidAt ?? r.createdAt),
+        dateOf2(r.paidAt ?? r.createdAt),
         r.client,
         r.couple,
         packages.find((p) => p.id === r.packageId)?.name ?? String(r.packageId),
         String(r.total),
-        STATUSES.find((s) => s.id === statusOf(r))!.label + (r.refunded ? " (مرتجع)" : ""),
+        F.statuses[statusOf(r)] + (r.refunded ? F.csvRefunded : ""),
         r.methodName,
       ]),
     ]);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `الحسابات-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `${F.csvName}-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -383,31 +371,31 @@ export default function FinanceDashboard({
   return (
     <div className={f.root}>
       <div className={f.filters}>
-        <div className={f.ranges} role="radiogroup" aria-label="الفترة">
+        <div className={f.ranges} role="radiogroup" aria-label={F.period}>
           {RANGES.map((r) => (
-            <button key={r.id} type="button" role="radio" aria-checked={range === r.id} onClick={() => setRange(r.id)}>
-              {r.label}
+            <button key={r} type="button" role="radio" aria-checked={range === r} onClick={() => setRange(r)}>
+              {F.ranges[r]}
             </button>
           ))}
         </div>
         <div className={f.selects}>
-          <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label="الحالة">
+          <select value={status} onChange={(e) => setStatus(e.target.value as Status)} aria-label={F.status}>
             {STATUSES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
+              <option key={s} value={s}>
+                {F.statuses[s]}
               </option>
             ))}
           </select>
-          <select value={pkg} onChange={(e) => setPkg(Number(e.target.value))} aria-label="الباقة">
-            <option value={0}>كل الباقات</option>
+          <select value={pkg} onChange={(e) => setPkg(Number(e.target.value))} aria-label={F.package}>
+            <option value={0}>{F.allPackages}</option>
             {packages.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
-          <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="طريقة الدفع">
-            <option value="all">كل طرق الدفع</option>
+          <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label={F.paymentMethod}>
+            <option value="all">{F.allMethods}</option>
             {methods.map((pm) => (
               <option key={pm.id} value={pm.id}>
                 {pm.name}
@@ -415,18 +403,18 @@ export default function FinanceDashboard({
             ))}
           </select>
           <button type="button" className={f.export} onClick={exportCsv}>
-            <Icon name="download" /> تصدير Excel
+            <Icon name="download" /> {F.exportExcel}
           </button>
         </div>
         {range === "custom" && (
           <div className={f.custom}>
             <div>
-              <span>من</span>
-              <DateTimePicker dateOnly value={from} onChange={setFrom} label="من تاريخ" />
+              <span>{F.from}</span>
+              <DateTimePicker dateOnly value={from} onChange={setFrom} label={F.fromDate} lang={lang} />
             </div>
             <div>
-              <span>لـ</span>
-              <DateTimePicker dateOnly value={to} onChange={setTo} label="لتاريخ" />
+              <span>{F.to}</span>
+              <DateTimePicker dateOnly value={to} onChange={setTo} label={F.toDate} lang={lang} />
             </div>
           </div>
         )}
@@ -434,75 +422,75 @@ export default function FinanceDashboard({
 
       <section className={f.kpis}>
         <div className={f.kpi} data-hero>
-          <span>الإيراد</span>
+          <span>{F.revenue}</span>
           <strong>{egp(revenue)}</strong>
-          <small>{paid.length} طلب مدفوع</small>
+          <small>{F.paidOrders(paid.length)}</small>
         </div>
         <div className={f.kpi}>
-          <span>متوسط الطلب</span>
+          <span>{F.avgOrder}</span>
           <strong>{egp(paid.length ? revenue / paid.length : 0)}</strong>
         </div>
         <div className={f.kpi}>
-          <span>نسبة الدفع</span>
+          <span>{F.payRate}</span>
           <strong>{conversion}%</strong>
-          <small>من {created} طلب اتعمل</small>
+          <small>{F.ofCreated(created)}</small>
         </div>
         <div className={f.kpi}>
-          <span>مستني تأكيد</span>
+          <span>{F.awaiting}</span>
           <strong>{egp(pending.reduce((s, r) => s + r.total, 0))}</strong>
-          <small>{pending.length} طلب</small>
+          <small>{F.ordersCount(pending.length)}</small>
         </div>
         <div className={f.kpi}>
-          <span>المرتجع</span>
+          <span>{F.refunds}</span>
           <strong>{egp(refunds.reduce((s, r) => s + r.total, 0))}</strong>
-          <small>{refunds.length} طلب (مش محسوب)</small>
+          <small>{F.refundsNote(refunds.length)}</small>
         </div>
       </section>
 
       <div className={f.grid2}>
         <section className={f.panel}>
-          <h2>الإيراد</h2>
-          <RevenueChart data={series} />
+          <h2>{F.revenue}</h2>
+          <RevenueChart data={series} egp={egp} label={F.revenueAria} />
         </section>
         <section className={f.panel}>
-          <h2>الطلبات اللي اتعملت</h2>
-          <OrdersChart data={series} />
+          <h2>{F.ordersMade}</h2>
+          <OrdersChart data={series} label={F.ordersAria} count={F.ordersCount} />
         </section>
       </div>
 
       <div className={f.grid2}>
         <section className={f.panel}>
-          <h2>الإيراد حسب الباقة</h2>
-          <BarList items={byPackage} />
+          <h2>{F.byPackage}</h2>
+          <BarList items={byPackage} egp={egp} empty={F.noMoney} />
         </section>
         <section className={f.panel}>
-          <h2>الإيراد حسب طريقة الدفع</h2>
-          {byMethod.length ? <BarList items={byMethod} /> : <p className={f.empty}>مافيش فلوس في الفترة دي.</p>}
+          <h2>{F.byMethod}</h2>
+          {byMethod.length ? <BarList items={byMethod} egp={egp} empty={F.noMoney} /> : <p className={f.empty}>{F.noMoney}</p>}
         </section>
       </div>
 
       <section className={f.panel}>
-        <h2>المعاملات ({filtered.length})</h2>
+        <h2>{F.transactions(filtered.length)}</h2>
         {filtered.length === 0 ? (
-          <p className={f.empty}>مافيش معاملات بالفلاتر دي.</p>
+          <p className={f.empty}>{F.noTransactions}</p>
         ) : (
           <>
             <div className={f.tableWrap}>
               <table className={f.table}>
                 <thead>
                   <tr>
-                    <th>التاريخ</th>
-                    <th>العميل</th>
-                    <th>الباقة</th>
-                    <th>الحالة</th>
-                    <th>طريقة الدفع</th>
-                    <th className={f.num}>المبلغ</th>
+                    <th>{F.colDate}</th>
+                    <th>{F.colClient}</th>
+                    <th>{F.colPackage}</th>
+                    <th>{F.colStatus}</th>
+                    <th>{F.colMethod}</th>
+                    <th className={f.num}>{F.colAmount}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paged.items.map((r) => (
                       <tr key={r.id}>
-                        <td>{dateFmt(r.paidAt ?? r.createdAt)}</td>
+                        <td>{dateOf2(r.paidAt ?? r.createdAt)}</td>
                         <td>
                           {r.couple || r.client}
                           {r.couple && <small> · {r.client}</small>}
@@ -510,8 +498,8 @@ export default function FinanceDashboard({
                         <td>{packages.find((p) => p.id === r.packageId)?.name}</td>
                         <td>
                           <span className={f.status} data-s={statusOf(r)}>
-                            {STATUSES.find((s) => s.id === statusOf(r))!.label}
-                            {r.refunded ? " · مرتجع" : ""}
+                            {F.statuses[statusOf(r)]}
+                            {r.refunded ? F.refundedTag : ""}
                           </span>
                         </td>
                         <td>{r.methodName || "—"}</td>
@@ -521,7 +509,7 @@ export default function FinanceDashboard({
                 </tbody>
               </table>
             </div>
-            <Pager {...paged} label="المعاملات" />
+            <Pager {...paged} label={F.transactionsLabel} />
           </>
         )}
       </section>
