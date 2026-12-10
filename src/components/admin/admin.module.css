@@ -589,10 +589,12 @@
 }
 
 /* ---------- wide dashboard layout (note 8) ---------- */
-.wide {
-  max-width: 1280px;
+/* Beats the narrow centred .page column from manage.module.css: fill the space beside the sidebar. */
+main.wide {
+  max-width: 1600px;
   width: 100%;
-  padding: 24px clamp(16px, 3vw, 40px) 80px;
+  margin-inline: auto;
+  padding: 28px clamp(16px, 3vw, 48px) 80px;
 }
 
 .pageHead {
@@ -625,16 +627,6 @@
     display: grid !important;
     grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
     align-items: start;
-  }
-
-  .pricingForm {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-    align-items: start;
-  }
-
-  .pricingForm > .saveBar {
-    grid-column: 1 / -1;
   }
 
   .uploadLayout {
@@ -687,6 +679,10 @@
   --m-bg: #f6f3ee;
 }
 
+.loginPage[lang="en"] .loginCard h1 {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
 .loginCard h1 {
   font-family: "El Messiri", "Amiri", serif;
   font-weight: 400;
@@ -714,7 +710,6 @@
 .methods {
   display: grid;
   gap: 16px;
-  padding-bottom: 90px;
 }
 
 .methods section[data-off="true"] {
@@ -723,8 +718,8 @@
 
 @media (min-width: 900px) {
   .methods {
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-    align-items: start;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    align-items: stretch;
   }
 }
 
@@ -1656,4 +1651,157 @@
 
 [dir="ltr"] .musicIndexTab::after {
   transform-origin: left;
+}
+
+
+/* ============================================================================
+   DESKTOP LAYOUTS (admin dashboard). Logical properties only: works in RTL and LTR.
+   ============================================================================ */
+
+/* Pricing: package cards fill the row (up to 4 across); add-on and steps span it. */
+.pricingForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.stepsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 1.5rem;
+}
+
+.addonPanel .twoCols {
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (max-width: 640px) {
+  .addonPanel .twoCols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .pricingForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pricingForm > .saveBar,
+  .addonPanel,
+  .stepsPanel {
+    grid-column: 1 / -1;
+  }
+
+  .stepsGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stepsGrid .twoCols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1500px) {
+  .pricingForm {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Home: attention list as a row of tiles. */
+.todo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.todo li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.todo li strong {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.todo li[data-hot="true"] {
+  border-color: var(--accent-bronze);
+  background: #fff8ef;
+}
+
+
+/* Templates upload: sample card sized to its content; fields left, preview right on desktop. */
+.uploadForm .sample {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  min-height: 200px;
+  padding: 28px 16px 20px;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.5;
+}
+
+@media (min-width: 1000px) {
+  .uploadForm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: 1rem 2rem;
+    align-items: start;
+  }
+
+  .uploadForm > label,
+  .uploadForm > .twoCols,
+  .uploadForm > fieldset {
+    grid-column: 1;
+  }
+
+  .uploadForm > .sample {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    justify-self: end;
+  }
+
+  .uploadForm > button,
+  .uploadForm > p,
+  .uploadForm > .progress {
+    grid-column: 1 / -1;
+  }
+
+  .uploadForm > button {
+    justify-self: start;
+    min-width: 200px;
+  }
+}
+
+/* Music: design/track rows flow into two columns on wide screens. */
+@media (min-width: 1500px) {
+  .assignList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+}
+
+/* Settings: icon sits beside its label; the save bar spans the panel grid. */
+span.labelIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.twoPanels > div,
+.twoPanels > .saveBar {
+  grid-column: 1 / -1;
 }

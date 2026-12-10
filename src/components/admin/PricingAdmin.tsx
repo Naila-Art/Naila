@@ -149,7 +149,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
           </section>
         ))}
 
-        <section className={m.panel}>
+        <section className={`${m.panel} ${a.addonPanel}`}>
           <div className={m.panelHead}>
             <h2 className={a.musicPanelTitle}>
               <span className={a.musicPanelIcon} aria-hidden="true">
@@ -178,13 +178,14 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
           </div>
         </section>
 
-        <section className={m.panel}>
+        <section className={`${m.panel} ${a.stepsPanel}`}>
           <div className={m.panelHead}>
             <h2>
               {P.stepsTitle}
               <small className={m.hint}>{P.stepsSub}</small>
             </h2>
           </div>
+          <div className={a.stepsGrid}>
           {p.steps.map((step, i) => (
             <fieldset key={i} className={a.stepFields}>
               <legend>{P.step(i + 1)}</legend>
@@ -232,6 +233,7 @@ export default function PricingAdmin({ initial }: { initial: Pricing }) {
               </div>
             </fieldset>
           ))}
+          </div>
         </section>
 
         <div className={a.saveBar}>

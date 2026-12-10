@@ -13,12 +13,45 @@
   --m-ok: #2e7d4f;
   --m-bg: #f6f3ee;
   min-height: 100svh;
-  background: var(--sh-bg);
+  background: var(--bg-cream, var(--sh-bg));
   font-family: "Tajawal", system-ui, sans-serif;
 }
 
 .shell[dir="ltr"] {
   --flip: -1;
+}
+
+/* English: the storefront display face is a condensed Caslon built for Arabic-era wordmarks.
+   Inside the dashboard use a regular-width Latin serif so headings and figures read normally. */
+.shell[lang="en"] {
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+}
+
+.shell[lang="en"] .content h1 {
+  font-family: var(--font-display);
+}
+
+.content :is(h1, h2, h3) {
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+.content :is(h1, h2, h3) small {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+/* Long prose stays readable on wide screens. */
+.content h2 small {
+  display: block;
+  margin-block-start: 0.2rem;
+}
+
+.content p {
+  max-width: 70ch;
 }
 
 .topbar {

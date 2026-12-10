@@ -289,7 +289,7 @@ export default function TemplatesAdmin({ initialTemplates, initialUsage }: Props
           {T.uploadHint}
         </p>
 
-        <form ref={formRef} className={a.form} onSubmit={upload}>
+        <form ref={formRef} className={`${a.form} ${a.uploadForm}`} onSubmit={upload}>
           <label className={m.field}>
             <span>{T.videoLabel}</span>
             <input
