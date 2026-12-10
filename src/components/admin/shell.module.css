@@ -14,11 +14,12 @@
   --m-bg: #f6f3ee;
   min-height: 100svh;
   background: var(--bg-cream, var(--sh-bg));
-  font-family: "Tajawal", system-ui, sans-serif;
+  font-family: var(--font-arabic);
 }
 
 .shell[dir="ltr"] {
   --flip: -1;
+  font-family: var(--font-sans);
 }
 
 /* English: the storefront display face is a condensed Caslon built for Arabic-era wordmarks.

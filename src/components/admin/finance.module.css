@@ -167,7 +167,7 @@
 .axis {
   fill: var(--f-muted);
   font-size: 11px;
-  font-family: "Tajawal", system-ui, sans-serif;
+  font-family: var(--font-arabic);
 }
 
 .area {
