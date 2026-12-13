@@ -6,7 +6,7 @@ import { db } from "./db";
 import { getMetaConsent, hasMetaConsent } from "./meta-consent";
 import type { Order } from "./types";
 
-export const META_PIXEL_ID = "1818440896032304";
+export const META_PIXEL_ID = "1713612540444153";
 const COLLECTION = "settings";
 const MAX_EVENT_AGE = 7 * 24 * 60 * 60 * 1000;
 const idFor = (order: string) => `meta-purchase:${order}`;
