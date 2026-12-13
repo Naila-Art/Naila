@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+# Enforce clean commit messages: non-empty and no AI Co-authored-by trailers.
+set -eu
+
+MSG_FILE="${1:-}"
+if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ]; then
+  echo "commit-msg: missing commit message file" >&2
+  exit 1
+fi
+
+BODY="$(grep -v '^#' "$MSG_FILE" | tr -d '[:space:]')"
+if [ -z "$BODY" ]; then
+  echo "commit-msg: commit message must not be empty" >&2
+  exit 1
+fi
+
+if grep -Eiq '^Co-authored-by:.*(claude|anthropic|openai|codex|copilot|cursor|gemini|antigravity|noreply@anthropic\.com)' "$MSG_FILE"; then
+  echo "commit-msg: remove AI Co-authored-by trailer before committing" >&2
+  exit 1
+fi

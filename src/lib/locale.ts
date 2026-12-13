@@ -12,7 +12,7 @@ export const LANG_HEADER = "x-naila-lang";
 /** Cookie remembering the visitor's explicit language choice. */
 export const LANG_COOKIE = "naila_lang";
 
-const STOREFRONT = /^\/(?:samples|create|request|t\/[^/]+)?\/?$/;
+const STOREFRONT = /^\/(?:samples|create|request|privacy|t\/[^/]+)?\/?$/;
 
 /** True for storefront paths (without the /ar prefix). */
 export function isStorefrontPath(path: string): boolean {

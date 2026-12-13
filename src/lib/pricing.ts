@@ -1,10 +1,10 @@
 import type { EventData, Features, Order, OrderAddons, PackageId } from "./types";
 
 /**
- * Packages and prices. Edited from the admin dashboard (/admin/{key}/pricing) and saved in the
+ * Packages and prices. Edited from the admin dashboard (/admin/pricing) and saved in the
  * store; DEFAULT_PRICING (Ziad's PDF) is used until someone saves. Orders keep the total they
- * were created with. There are no add-ons: language (Arabic/English) and the location are free
- * in every package.
+ * were created with. Language (Arabic/English) and location are included in every package;
+ * `musicAddonPrice` unlocks custom music selection on Package 1.
  *
  * What a package *does* (self-serve or not, which features it unlocks) is fixed by its number
  * in code below; the dashboard edits names, prices, bullet points and whether it's on sale.

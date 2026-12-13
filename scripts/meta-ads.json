@@ -1,0 +1,224 @@
+{
+  "endCard": {
+    "tagline": "Invitations as unforgettable\nas the day itself.",
+    "cta": "Design yours today",
+    "footnote": "50 designs  ·  Arabic & English  ·  Your own music",
+    "ar": {
+      "tagline": "جهزت كل حاجه ليوم مثالي\nاختمها بدعوة متتنسيش",
+      "cta": "صمّمي دعوتك دلوقتي",
+      "footnote": "٥٠ تصميم  ·  عربي وإنجليزي  ·  مزيكتك المفضّلة"
+    }
+  },
+  "ads": [
+    {
+      "id": "ballroom",
+      "music": "chopin-nocturne-9-2",
+      "musicStart": 0,
+      "hook": "Your wedding invitation,\nsent as one link.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوة فرحك…\nفي لينك واحد.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "alhambra",
+      "music": "suk-meditation",
+      "musicStart": 0,
+      "hook": "One link.\nYour whole wedding invitation.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "لينك واحد…\nفيه دعوة فرحك كلها.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "amalfi",
+      "music": "morning-mood",
+      "musicStart": 0,
+      "hook": "A wedding invitation\nyour guests open on their phone.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوة فرحك\nيفتحها المعازيم من موبايلهم.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "chateau",
+      "music": "brahms-romance",
+      "musicStart": 0,
+      "hook": "Your wedding invitation,\nalive on every phone.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوة فرحك،\nعايشة على كل موبايل.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "layal",
+      "music": "chopin-nocturne-27-2",
+      "musicStart": 0,
+      "hook": "Send your invitation\nas one beautiful link.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "ابعتي دعوتك\nفي لينك واحد شيك.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "gardenia-couture",
+      "music": "goldberg-aria",
+      "musicStart": 0,
+      "hook": "A digital invitation\nas elegant as paper.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوة ديجيتال\nشيك زي الكارت الورق.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "lakeside",
+      "music": "haydn-lark-adagio",
+      "musicStart": 0,
+      "hook": "Invite everyone\nwith one link.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "اعزمي الكل\nبلينك واحد.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "cristal",
+      "music": "tchaikovsky-grace",
+      "musicStart": 0,
+      "hook": "Your invitation and your music,\nin one link.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوتك ومزيكتك…\nفي لينك واحد.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "glycine",
+      "music": "chopin-waltz-69-1",
+      "musicStart": 0,
+      "hook": "Your engagement invitation,\nsent as one link.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوة خطوبتك…\nفي لينك واحد.",
+        "captions": {
+          "names": "أساميكم وميعاد الخطوبة",
+          "countdown": "عدّاد لحد يوم الخطوبة",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    },
+    {
+      "id": "minuit",
+      "music": "mozart-cantabile",
+      "musicStart": 0,
+      "hook": "Elegant digital invitations\nfor your wedding.",
+      "captions": {
+        "names": "Your names and date",
+        "countdown": "Live countdown to the day",
+        "rsvp": "Guests RSVP in one tap",
+        "location": "Venue map, one tap away"
+      },
+      "ar": {
+        "hook": "دعوات فرح ديجيتال\nشيك وسهلة.",
+        "captions": {
+          "names": "أساميكم وميعاد الفرح",
+          "countdown": "عدّاد لحد يوم الفرح",
+          "rsvp": "المعازيم يأكدوا حضورهم بلمسة",
+          "location": "لوكيشن القاعة بلمسة"
+        }
+      }
+    }
+  ]
+}

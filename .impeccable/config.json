@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-11-25T01:09:58.282Z",
+        "reason": "Codex triage: Naila design.md documents Instrument Sans as the existing UI and body font. The Clarity route split carries forward the previous layout font request verbatim."
+      }
+    ]
+  }
+}

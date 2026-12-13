@@ -71,6 +71,48 @@ def probe(path: Path) -> dict:
     return json.loads(out)
 
 
+def frame_gray_bytes(path: Path, seek_args: list[str]) -> bytes:
+    """Extract one tiny 32x56 grayscale frame for start-vs-end cross-fade detection."""
+    return subprocess.run(
+        ["ffmpeg", "-loglevel", "error", *seek_args, "-i", str(path),
+         "-frames:v", "1", "-vf", "scale=32:56,format=gray", "-f", "rawvideo", "-"],
+        check=True, capture_output=True).stdout
+
+
+def verify_source_video(path: Path) -> list[str]:
+    """Executable check for Flow video requirements (codec, 720x1280, ~6s, AAC audio, no cross-fade back to start)."""
+    issues: list[str] = []
+    info = probe(path)
+    streams = info.get("streams", [])
+    v = next((s for s in streams if s.get("codec_type") == "video"), None)
+    a = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    duration = float(info.get("format", {}).get("duration") or 0)
+    if not v:
+        issues.append("missing video stream")
+    else:
+        if v.get("codec_name") != "h264":
+            issues.append(f"video codec is {v.get('codec_name')}, expected h264")
+        if (v.get("width"), v.get("height")) != (720, 1280):
+            issues.append(f"dimensions are {v.get('width')}x{v.get('height')}, expected 720x1280")
+    if not a:
+        issues.append("missing audio stream (expected aac door/foley sound)")
+    elif a.get("codec_name") != "aac":
+        issues.append(f"audio codec is {a.get('codec_name')}, expected aac")
+    if not (4.0 <= duration <= 8.5):
+        issues.append(f"duration is {duration:.2f}s, expected ~6s")
+    if v:
+        first = frame_gray_bytes(path, [])
+        last = frame_gray_bytes(path, ["-sseof", "-0.25"])
+        if len(first) == len(last) and len(first) > 0:
+            mad = sum(abs(x - y) for x, y in zip(first, last)) / len(first)
+            if mad < 8.0:
+                issues.append(
+                    f"last frame looks identical to first frame (MAD={mad:.1f} < 8.0) — "
+                    "Flow likely cross-faded back to start; trim with --end-frame N"
+                )
+    return issues
+
+
 def mix(hex_a: str, hex_b: str, k: float) -> str:
     a = [int(hex_a[i:i + 2], 16) for i in (1, 3, 5)]
     b = [int(hex_b[i:i + 2], 16) for i in (1, 3, 5)]
@@ -93,7 +135,16 @@ def main() -> None:
     ap.add_argument("--folder", default="",
                     help="category/style folder under public/templates, e.g. wedding/coastal "
                          "(the storefront taxonomy; see the TAXONOMY table in catalog_a.py)")
+    ap.add_argument("--verify", metavar="VIDEO",
+                    help="verify a Google Flow video (h264 720x1280, ~6s, aac, no start/end cross-fade) and exit")
     a = ap.parse_args()
+    if a.verify:
+        issues = verify_source_video(Path(a.verify))
+        if issues:
+            print("FAIL:\n  " + "\n  ".join(issues), file=sys.stderr)
+            sys.exit(1)
+        print("OK:", a.verify)
+        return
     if a.batch:
         run_batch(a.batch, a.json_dir)
     if not (a.design and a.slug):

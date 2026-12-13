@@ -1,71 +1,36 @@
-# Generating frames and video in Google Flow
+# Generating Frames & Video in Google Flow
 
-Google Flow (flow.google.com) makes both stills and the video:
+Google Flow (`https://flow.google.com/`) generates both stills and the 6s opening video:
 
-| What | Flow setting | Cost |
-|------|--------------|------|
-| Start + end frames | Mode **Image** (Nano Banana), 9:16, x1 | 0 credits |
-| Opening video | Mode **Video**, **Frames** (start + end), 9:16, x1, 6 s, 720p | 18 credits |
+| Asset | Flow setting | Cost |
+|---|---|---|
+| Start + end frames | Mode **Image** (Nano Banana), `9:16`, `x1` | `0` credits |
+| Opening video | Mode **Video → Frames** (start + end), `9:16`, `x1`, `6 s`, `720p` | `18` credits |
 
-Output: H.264 720×1280, ~6 s, with AAC sound.
+## Anti-bot rules (strict)
 
-## How it must be driven
+- **Drive by hand only** (human or browser-tool clicks). Scripted drivers (Playwright, Ego generation scripts, CLI wrappers) tripped Flow's *"We noticed some unusual activity"* block after ~15 images.
+- **Max 2 parallel browser-tool workers**, one tab and one design each (~4–5 min/design). Running 3 in parallel tripped the check after ~45 generations.
+- **Hard stop**: on any *Failed*, *unusual activity*, policy error, captcha, or verification → stop all workers immediately, screenshot, report, and wait. Never retry in the same project or evade checks; regenerate in a new project after waiting.
 
-**By hand only**: the person, or browser-tool workers clicking like a person. Scripted
-drivers (Playwright, Ego Lite, gflow CLIs) were all blocked by Flow's *"We noticed some
-unusual activity"* check after ~15 images. On any *Failed*, *unusual activity*, captcha or
-verification: **stop every worker, report, wait**. Never retry around it, never evade it.
+## Flow UI quirks (worker checklist)
 
-What worked for 45 videos: Flow open in the Claude app's built-in browser (already signed
-in), an orchestrator session, and **2 Haiku workers** in parallel, each on its own tab, one
-design at a time (~4–5 min each). 3 workers tripped the check once after ~45 generations.
+1. Pass `tabId` on **every** browser call (including typing and keys) so parallel workers never corrupt each other's tabs.
+2. Rename the new project by **triple-clicking** the default date title (`Cmd+A` is unreliable), typing `<DESIGN>`, pressing Enter, and confirming no date text remains.
+3. Switch **Flow Agent** (spark icon) **OFF** before generating.
+4. Confirm settings modal is **closed** and prompt box is focused with visible text before clicking Generate.
+5. In Video mode, explicitly switch from **Ingredients** (default) to **Frames**. Set the Length slider by clicking the thumb and pressing arrow keys (`1s` per press).
+6. The frame picker lists the **newest image first** (the end frame) — verify Start and End slots visually via zoom-screenshot, never by position.
+7. Verify displayed cost is **18 credits** (hard stop if `> 20`), then submit **once**. Wait 2–6 min until the play icon appears.
 
-The orchestrator spawns each worker with `Agent` (model `haiku`) and this brief, filled in
-(the full working copy is `gflow-test/batch/WORKER_BRIEF.md`):
+## Downloading & verifying
 
-> Drive Google Flow BY HAND in the built-in browser to make ONE intro video for `<DESIGN>`.
-> Use only `mcp__Claude_Browser__*` tools; screenshot, click, type. No scripts; never use
-> javascript_tool to act. **Pass `tabId` = `<TAB>` on EVERY call** (keys and typing too) —
-> otherwise input lands in another worker's tab. Don't sign out or change anything outside
-> the Flow composer.
-> 1. Open https://flow.google.com/ → New project.
-> 2. Rename it: click the title (a date), **triple-click** to select all (Cmd+A is
->    unreliable), type `<DESIGN>`, Enter. Screenshot; no leftover date text.
-> 3. Settings: Image, 9:16, x1 ("0 credits"). Close settings. If "Flow Agent" (spark
->    icon) is on, switch it off.
-> 4. Type the START prompt (settings closed, prompt box focused, text visible) → generate.
-> 5. Type the END prompt → generate. Screenshot both; they must match the design.
-> 6. Settings: Video → **Frames** (it may default to "Ingredients"), 9:16, x1, 6 s, 720p.
->    The Length slider: click the thumb, then arrow keys (1 s per press).
-> 7. The picker lists the **newest image first** — pick by looking, never by position.
->    Start slot = start image, End slot = end image. Zoom-screenshot to confirm, not swapped.
-> 8. Type the motion prompt. Cost must read 18 credits (stop if > 20). Generate **once**.
-> 9. Wait for the render (2–6 min), checking about once a minute. Done when the tile shows
->    a play icon. Don't download.
-> Hard stops: any Failed / unusual activity / policy / captcha → stop, screenshot, report.
-> Report: design, project URL, status, one line per image, slots verified, credits shown.
-
-The orchestrator reviews each report (and a screenshot of the finished tile) before
-handing the next design to that worker, and records project URLs (`swarm.json`,
-`FLOW_PROJECTS.md`).
-
-## Downloading
-
-The built-in browser can't save files. Downloads go through Ego Lite (the `ego-browser`
-skill), signed in to the same Google account: `gflow-test/batch/ego-download.mjs` opens
-each project URL, checks the title matches the design id and that there is exactly one
-video, then Download → 720p → Original size → `out/<design>/video.mp4`. It never generates.
+The built-in browser cannot save files. Download via Ego Lite (`ego-browser` skill, signed into the same Google account) using `gflow-test/batch/ego-download.mjs` (download-only, never generates):
 
 ```bash
-# /tmp/ego-dl.json = {"authuser": <google account slot>, "outRoot": ".../out", "items": [{"id": "design-007", "url": "<flow project url>"}]}
+# /tmp/ego-dl.json = {"authuser": <slot>, "outRoot": ".../out", "items": [{"id": "design-007", "url": "<project-url>"}]}
 ego-browser nodejs < gflow-test/batch/ego-download.mjs
+python3 scripts/template-assets.py --verify gflow-test/batch/out/<design>/video.mp4
 ```
 
-## Verify every video before using it
-
-```bash
-ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration -of compact out/<design>/video.mp4
-```
-Expect h264 720×1280, ~6 s, plus an aac stream. Then look at the first and last frames side by
-side: closed → open, same camera axis, no text or hands, a clear name area in the last frame.
-Reject and regenerate (a new project, never a retry in the same one) if any of those fail.
+Then visually compare first vs last frame: closed → open, identical camera axis, zero text/hands, calm area for names.

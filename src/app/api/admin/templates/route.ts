@@ -3,10 +3,14 @@ import { requireAdmin } from "@/lib/auth";
 import { bad, cleanText, readJson } from "@/lib/api";
 import { TEMPLATE_ID, deleteObject, deleteTemplateFiles, isTemplateObjectKey, keyFromPublicUrl, kindOfKey, publicUrl, verifyUpload } from "@/lib/storage";
 import { addTemplate, deleteTemplate, findTemplate, listTemplates, setTemplateArt, templateUsage, updateTemplateDetails } from "@/lib/store";
-import { ART_SLOTS, BADGE_LABELS, CATEGORY_LABELS, type ArtSlot, type Category, type Template, type TemplateBadge } from "@/lib/types";
+import { ART_SLOTS, BADGE_LABELS, CATEGORY_LABELS, type ArtSlot, type Category, type HexColor, type Template, type TemplateBadge } from "@/lib/types";
+import { isHex6 } from "@/lib/template-validation";
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
 const THEME_KEYS = ["background", "surface", "text", "accent", "seal"] as const;
+
+function parseHexColor(v: unknown): HexColor | null {
+  return typeof v === "string" && isHex6(v) ? (v.toLowerCase() as HexColor) : null;
+}
 
 export async function GET(req: Request) {
   const admin = await requireAdmin(req);
@@ -36,9 +40,9 @@ export async function POST(req: Request) {
   const rawTheme = (body.theme ?? {}) as Record<string, unknown>;
   const theme = {} as Template["theme"];
   for (const k of THEME_KEYS) {
-    const v = rawTheme[k];
-    if (typeof v !== "string" || !HEX.test(v)) return bad("invalid_colour");
-    theme[k] = v.toLowerCase();
+    const color = parseHexColor(rawTheme[k]);
+    if (!color) return bad("invalid_colour");
+    theme[k] = color;
   }
 
   // The keys must belong to this template id — a client can't point at someone else's file.
@@ -83,9 +87,9 @@ function parseDetails(body: Record<string, unknown>): Pick<Template, "name" | "c
   const rawTheme = (body.theme ?? {}) as Record<string, unknown>;
   const theme = {} as Template["theme"];
   for (const k of THEME_KEYS) {
-    const v = rawTheme[k];
-    if (typeof v !== "string" || !HEX.test(v)) return "invalid_colour";
-    theme[k] = v.toLowerCase();
+    const color = parseHexColor(rawTheme[k]);
+    if (!color) return "invalid_colour";
+    theme[k] = color;
   }
   // Empty / missing = no badge.
   const badge = body.badge || undefined;

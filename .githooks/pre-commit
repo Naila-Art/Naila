@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# Block staging secrets/local scratch artifacts and run fast agent invariants.
+set -eu
+
+STAGED="$(git diff --cached --name-only --diff-filter=ACM)"
+
+if [ -n "$STAGED" ]; then
+  BAD="$(printf '%s\n' "$STAGED" | grep -E '(^|/)\.env($|\..+$)|(^|/)SETUP-CODE\.txt$|\.pem$|cookies?\.txt$|^(data|recordings|proof|gflow-test|\.impeccable)/' | grep -vE '(^|/)\.env\.example$' || true)"
+  if [ -n "$BAD" ]; then
+    echo "pre-commit: refusing to commit secret or local scratch files:" >&2
+    printf '  %s\n' $BAD >&2
+    exit 1
+  fi
+fi
+
+if [ "${SKIP_INVARIANTS:-0}" != "1" ] && [ -f "scripts/check-agent-invariants.mjs" ]; then
+  node scripts/check-agent-invariants.mjs
+fi
