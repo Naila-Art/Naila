@@ -13,7 +13,7 @@ export function hasTrackableReferrer(referrer: string, host: string): boolean {
 
     // A same-site referrer from outside the public storefront can contain a private link.
     const { path } = stripLang(url.pathname);
-    return /^\/(?:samples|t\/[^/]+)?\/?$/.test(path);
+    return /^\/(?:samples|privacy|t\/[^/]+)?\/?$/.test(path);
   } catch {
     return false;
   }

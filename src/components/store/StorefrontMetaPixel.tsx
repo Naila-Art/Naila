@@ -15,6 +15,13 @@ type MetaPixel = {
 };
 
 let lastPageView: string | undefined;
+let initialized = false;
+
+export function pauseMetaPixel() {
+  const { fbq } = window as Window & { fbq?: MetaPixel };
+  fbq?.("consent", "revoke");
+  lastPageView = undefined;
+}
 
 function loadMetaPixel() {
   const pixelWindow = window as Window & { fbq?: MetaPixel; _fbq?: MetaPixel };
@@ -53,9 +60,11 @@ export default function StorefrontMetaPixel({ pixelId }: { pixelId: string }) {
     if (!hasTrackableReferrer(document.referrer, window.location.host)) return;
 
     const fbq = loadMetaPixel();
-    if (!lastPageView) {
+    if (!lastPageView) fbq("consent", "grant");
+    if (!initialized) {
       fbq("set", "autoConfig", false, pixelId);
       fbq("init", pixelId);
+      initialized = true;
     }
 
     lastPageView = pathname;

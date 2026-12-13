@@ -93,7 +93,17 @@ const strings = {
   },
 } as const;
 
-export type Strings = { [K in keyof (typeof strings)["ar"]]: string };
+type ArKeys = keyof (typeof strings)["ar"];
+type EnKeys = keyof (typeof strings)["en"];
+type AssertExactKeys<A extends string, B extends string> = Exclude<A, B> extends never
+  ? Exclude<B, A> extends never
+    ? true
+    : never
+  : never;
+const _assertBilingualKeyParity: AssertExactKeys<ArKeys, EnKeys> = true;
+void _assertBilingualKeyParity;
+
+export type Strings = { [K in ArKeys]: string };
 
 export function t(lang: Lang): Strings {
   return strings[lang];

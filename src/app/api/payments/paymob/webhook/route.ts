@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { orderIdFromReference, verifyCallback } from "@/lib/paymob";
 import { getOrder, updateOrder } from "@/lib/store";
+import { sendMetaPurchase } from "@/lib/meta-purchases";
 
 /**
  * Paymob "transaction processed" callback. The HMAC is checked before anything is trusted,
@@ -21,8 +22,9 @@ export async function POST(req: Request) {
     console.error("Paymob amount mismatch", order.id, tx.amountCents, order.total);
     return NextResponse.json({ ok: true });
   }
-  if (order.payment !== "paid") {
-    await updateOrder(order.id, { payment: "paid", paymentMethod: "paymob", paymentMethodName: "فيزا (باي موب)", paymobTransactionId: tx.id });
-  }
+  const paid = order.payment === "paid" ? order : await updateOrder(order.id, {
+    payment: "paid", paymentMethod: "paymob", paymentMethodName: "فيزا (باي موب)", paymobTransactionId: tx.id,
+  });
+  if (paid) after(() => sendMetaPurchase(paid));
   return NextResponse.json({ ok: true });
 }

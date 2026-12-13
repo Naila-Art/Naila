@@ -1,6 +1,16 @@
 export type Category = "wedding" | "engagement" | "katb_kitab";
 export type Lang = "ar" | "en";
 export type RsvpStatus = "attending" | "maybe" | "declined";
+export type HexColor = `#${string}`;
+
+export interface TemplateTheme {
+  background: HexColor;
+  surface: HexColor;
+  text: HexColor;
+  accent: HexColor;
+  /** Wax-seal colour for the CSS fallback envelope or doors medallion. */
+  seal: HexColor;
+}
 
 /**
  * A visual template. Each one wraps a Google Flow video (made by Ziad).
@@ -14,14 +24,7 @@ export interface Template {
   videoUrl?: string;
   /** First frame of the video, shown while sealed. */
   posterUrl?: string;
-  theme: {
-    background: string;
-    surface: string;
-    text: string;
-    accent: string;
-    /** Wax-seal colour for the CSS fallback envelope. */
-    seal: string;
-  };
+  theme: TemplateTheme;
   /** Optional label on the shop card ("مميز", "الأكثر طلباً", "جديد"); badged templates are listed first. */
   badge?: TemplateBadge;
   /** Optional artwork drawn in the video's style, placed on the page after the opening. */
@@ -78,10 +81,18 @@ export interface SceneLayout {
   /** What the guest is opening, for the threshold label. Default "doors". */
   opens?: "doors" | "curtains" | "other";
   /** Override for the colour of text on the last frame. Default ivory, or theme.text when light. */
-  ink?: string;
+  ink?: HexColor;
 }
 
-export type TemplateFamily = "envelope" | "doors" | "paper";
+export const TEMPLATE_FAMILIES = ["envelope", "doors", "paper"] as const;
+export type TemplateFamily = (typeof TEMPLATE_FAMILIES)[number];
+
+/** Folder name under public/templates/<folder>/<style>/<id>/. */
+export const CATEGORY_FOLDER: Record<Category, string> = {
+  katb_kitab: "katb-kitab",
+  wedding: "wedding",
+  engagement: "engagement",
+};
 
 /** Storefront sub-category inside a category (Katb Kitab / Wedding / Engagement). */
 export type TemplateStyle = "arches" | "night" | "palace" | "garden" | "coastal" | "stationery" | "storybook";

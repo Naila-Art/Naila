@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { purgeExpiredGuestData } from "@/lib/store";
+import { retryMetaPurchases } from "@/lib/meta-purchases";
 
 /**
  * Daily job (vercel.json): deletes guest data of events that ended more than a year ago.
@@ -13,5 +14,6 @@ export async function GET(req: Request) {
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  after(retryMetaPurchases);
   return NextResponse.json(await purgeExpiredGuestData());
 }

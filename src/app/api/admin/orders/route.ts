@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { bad, readJson } from "@/lib/api";
 import {
@@ -15,6 +15,7 @@ import { parseEventDetails } from "@/lib/event-context";
 import { cleanText } from "@/lib/api";
 import { cairoLocalToIso } from "@/lib/time";
 import type { CustomStage } from "@/lib/types";
+import { sendMetaPurchase } from "@/lib/meta-purchases";
 
 const STAGES: CustomStage[] = ["new", "contacted", "in_design", "delivered"];
 
@@ -39,9 +40,12 @@ export async function PATCH(req: Request) {
   const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0, 300) : "";
 
   switch (body?.action) {
-    case "confirm_instapay":
+    case "confirm_instapay": {
       if (order.payment !== "pending_review") return bad("not_pending", 409);
-      return NextResponse.json({ order: await updateOrder(order.id, { payment: "paid", rejectReason: undefined }) });
+      const paid = await updateOrder(order.id, { payment: "paid", rejectReason: undefined });
+      if (paid) after(() => sendMetaPurchase(paid));
+      return NextResponse.json({ order: paid });
+    }
 
     case "reject_instapay":
       if (order.payment !== "pending_review") return bad("not_pending", 409);
@@ -53,14 +57,14 @@ export async function PATCH(req: Request) {
       const method = (await listPaymentMethods()).find((m) => m.id === body?.methodId);
       if (!method) return bad("method_required");
       const note = typeof body?.note === "string" ? body.note.trim().slice(0, 200) : "";
-      return NextResponse.json({
-        order: await updateOrder(order.id, {
-          payment: "paid",
-          paymentMethod: method.id,
-          paymentMethodName: method.name,
-          paymentNote: note || undefined,
-        }),
+      const paid = await updateOrder(order.id, {
+        payment: "paid",
+        paymentMethod: method.id,
+        paymentMethodName: method.name,
+        paymentNote: note || undefined,
       });
+      if (paid) after(() => sendMetaPurchase(paid));
+      return NextResponse.json({ order: paid });
     }
 
     case "edit_event": {

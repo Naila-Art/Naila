@@ -4,6 +4,7 @@ import { normalizePhone } from "@/lib/guests";
 import { getPackage, isSelfServe } from "@/lib/pricing";
 import { createCustomRequest, getPricing } from "@/lib/store";
 import { CATEGORY_LABELS, type Category, type PackageId } from "@/lib/types";
+import { captureMetaAttribution } from "@/lib/meta-purchases";
 
 /** Packages 3-4 are made by our team: the client leaves their details and we follow up on WhatsApp. */
 export async function POST(req: Request) {
@@ -23,12 +24,13 @@ export async function POST(req: Request) {
   const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 2000) : "";
   const date = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : undefined;
 
-  await createCustomRequest({
+  const order = await createCustomRequest({
     clientName,
     clientPhone,
     packageId,
     total: pkg.price,
     brief: { category: category as Category, date, notes },
   });
+  await captureMetaAttribution(order.id, req);
   return NextResponse.json({ ok: true }, { status: 201 });
 }

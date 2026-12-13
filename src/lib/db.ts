@@ -32,6 +32,8 @@ export interface Backend {
   where<T>(c: Collection, field: string, value: string | string[]): Promise<T[]>;
   /** Inserts or replaces rows by id. */
   put(c: Collection, rows: { id: string; data: object }[]): Promise<void>;
+  /** Replaces one row only if no other writer has changed it since it was read. */
+  compareAndSwap(c: Collection, id: string, expected: object, next: object): Promise<boolean>;
   /** Deletes matching rows and returns how many were deleted. */
   remove(c: Collection, field: string, value: string | string[]): Promise<number>;
 }
@@ -79,6 +81,13 @@ function postgres(url: string): Backend {
          on conflict (id) do update set data = excluded.data`,
         [JSON.stringify(rows)],
       );
+    },
+    async compareAndSwap(c, id, expected, next) {
+      const rows = await sql.query(
+        `update ${table(c)} set data = $3::jsonb where id = $1 and data = $2::jsonb returning id`,
+        [id, JSON.stringify(expected), JSON.stringify(next)],
+      );
+      return rows.length === 1;
     },
     async remove(c, field, value) {
       const values = asList(value);
@@ -223,6 +232,14 @@ function jsonFile(): Backend {
       return mutate((db) => {
         const table = (db[c] ??= {});
         for (const r of rows) table[r.id] = JSON.parse(JSON.stringify(r.data));
+      });
+    },
+    compareAndSwap(c, id, expected, next) {
+      return mutate((db) => {
+        const table = db[c];
+        if (!table || JSON.stringify(table[id]) !== JSON.stringify(expected)) return false;
+        table[id] = next;
+        return true;
       });
     },
     remove(c, field, value) {

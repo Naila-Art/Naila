@@ -7,6 +7,7 @@ import { createDraft, findTemplate, getMusic, getPricing } from "@/lib/store";
 import { normalizeSlug, slugProblem } from "@/lib/slug";
 import { parseBriefLink } from "@/lib/brief";
 import type { PackageId } from "@/lib/types";
+import { captureMetaAttribution } from "@/lib/meta-purchases";
 
 const DEFAULT_TEXT = {
   ar: { general: "يشرفنا حضوركم حفل زفافنا", personal: "تشرفنا بحضورك يا {title} {name}" },
@@ -96,5 +97,6 @@ export async function POST(req: Request) {
     slug,
   );
   if (!created) return bad("slug_taken", 409);
+  await captureMetaAttribution(created.order.id, req);
   return NextResponse.json({ manageToken: created.event.manageToken }, { status: 201 });
 }
