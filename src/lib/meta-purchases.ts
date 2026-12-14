@@ -1,40 +1,47 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { db } from "./db";
-import { getMetaConsent, hasMetaConsent } from "./meta-consent";
+import { getMetaConsent } from "./meta-consent";
+import { META_PIXEL_ID, metaToken, metaUserData, postMetaEvents, sha256, visitorFrom, type MetaVisitor } from "./meta-capi";
 import type { Order } from "./types";
 
-export const META_PIXEL_ID = "1713612540444153";
+export { META_PIXEL_ID };
 const COLLECTION = "settings";
 const MAX_EVENT_AGE = 7 * 24 * 60 * 60 * 1000;
 const idFor = (order: string) => `meta-purchase:${order}`;
-const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-interface Attribution {
+interface Attribution extends MetaVisitor {
   kind: "meta_purchase";
   id: string;
   orderId: string;
-  receipt: string;
-  userAgent: string;
-  fbc?: string;
-  fbp?: string;
+  /** Rows written while tracking was opt-in carry the visitor's consent receipt. */
+  receipt?: string;
   leaseUntil?: number;
 }
 
+/** A legacy row is only sent while its opt-in receipt still exists; new rows are tracked by default. */
+async function stillAllowed(attribution: Attribution): Promise<boolean> {
+  if (!attribution.receipt) return true;
+  const [row] = await db().where<{ expiresAt: number }>(COLLECTION, "id", `meta-consent:${attribution.receipt}`);
+  return !!row && row.expiresAt > Date.now();
+}
+
+/** Shared with the browser so a browser Purchase, if ever added, deduplicates against this one. */
+export const metaPurchaseEventId = (orderId: string) => sha256(`naila:purchase:${orderId}`);
+
 export async function captureMetaAttribution(orderId: string, req: Request): Promise<void> {
   try {
-    const { receipt } = await getMetaConsent();
-    const userAgent = req.headers.get("user-agent")?.trim().slice(0, 512);
-    if (!receipt || !userAgent) return;
+    const { choice } = await getMetaConsent();
+    const visitor = visitorFrom(req);
+    if (choice === "deny" || !visitor) return;
     const jar = await cookies();
     const read = (name: string) => {
       const value = jar.get(name)?.value;
       return value && /^fb\.\d+\.\d{10,16}\.[A-Za-z0-9_-]{1,600}$/.test(value) ? value : undefined;
     };
     const row: Attribution = {
-      kind: "meta_purchase", id: idFor(orderId), orderId, receipt, userAgent,
+      kind: "meta_purchase", id: idFor(orderId), orderId, ...visitor,
       fbc: read("_fbc"), fbp: read("_fbp"),
     };
     await db().put(COLLECTION, [{ id: row.id, data: row }]);
@@ -43,20 +50,17 @@ export async function captureMetaAttribution(orderId: string, req: Request): Pro
   }
 }
 
-export function metaPurchasePayload(order: Pick<Order, "id" | "total" | "paidAt" | "clientPhone">, attribution: Pick<Attribution, "userAgent" | "fbc" | "fbp">) {
-  const phone = order.clientPhone.replace(/\D/g, "");
+export function metaPurchasePayload(
+  order: Pick<Order, "id" | "total" | "paidAt" | "clientPhone">,
+  attribution: Pick<Attribution, "receipt" | "userAgent" | "ip" | "country" | "fbc" | "fbp">,
+) {
   return {
     event_name: "Purchase",
     event_time: Math.floor(Date.parse(order.paidAt ?? "") / 1000),
-    event_id: hash(`naila:purchase:${order.id}`),
+    event_id: metaPurchaseEventId(order.id),
     action_source: "website",
     event_source_url: "https://naila.cc/",
-    user_data: {
-      client_user_agent: attribution.userAgent,
-      ...(phone ? { ph: [hash(phone)] } : {}),
-      fbc: attribution.fbc,
-      fbp: attribution.fbp,
-    },
+    user_data: metaUserData(attribution, attribution.receipt ?? attribution.fbp, order.clientPhone),
     custom_data: { value: order.total, currency: "EGP" },
   };
 }
@@ -64,7 +68,7 @@ export function metaPurchasePayload(order: Pick<Order, "id" | "total" | "paidAt"
 async function deliver(order: Order, attribution: Attribution, token: string): Promise<void> {
   if (attribution.kind !== "meta_purchase" || (attribution.leaseUntil ?? 0) > Date.now()) return;
   const dead = { kind: "meta_purchase_discarded" };
-  if (!(await hasMetaConsent(attribution.receipt))) {
+  if (!(await stillAllowed(attribution))) {
     await db().compareAndSwap(COLLECTION, attribution.id, attribution, dead);
     return;
   }
@@ -78,28 +82,29 @@ async function deliver(order: Order, attribution: Attribution, token: string): P
   if (!(await db().compareAndSwap(COLLECTION, attribution.id, attribution, claim))) return;
 
   try {
-    if (!(await hasMetaConsent(attribution.receipt))) {
+    if (!(await stillAllowed(attribution))) {
       await db().compareAndSwap(COLLECTION, attribution.id, claim, dead);
       return;
     }
-    const result = await fetch(`https://graph.facebook.com/v27.0/${META_PIXEL_ID}/events`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ data: [metaPurchasePayload(order, attribution)] }),
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!result.ok || (await result.json()).events_received !== 1) {
-      throw new Error(`Meta Purchase rejected (HTTP ${result.status})`);
-    }
+    await postMetaEvents(token, [metaPurchasePayload(order, attribution)]);
     await db().compareAndSwap(COLLECTION, attribution.id, claim, { kind: "meta_purchase_sent" });
   } catch (error) {
-    console.error(error instanceof Error && error.message.startsWith("Meta Purchase rejected") ? error.message : "Meta Purchase delivery failed");
+    console.error(error instanceof Error && error.message.startsWith("Meta event rejected") ? error.message : "Meta Purchase delivery failed");
     await db().compareAndSwap(COLLECTION, attribution.id, claim, attribution);
   }
 }
 
+/** After an opt-out, drop this browser's purchases that Meta has not received yet. */
+export async function discardMetaPurchasesFor(fbp: string | undefined): Promise<void> {
+  if (!fbp) return;
+  const pending = await db().where<Attribution>(COLLECTION, "fbp", fbp);
+  await Promise.all(pending
+    .filter((row) => row.kind === "meta_purchase")
+    .map((row) => db().compareAndSwap(COLLECTION, row.id, row, { kind: "meta_purchase_discarded" })));
+}
+
 export async function sendMetaPurchase(order: Order): Promise<void> {
-  const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
+  const token = metaToken();
   if (!token) return;
   try {
     const [attribution] = await db().where<Attribution>(COLLECTION, "id", idFor(order.id));
@@ -110,7 +115,7 @@ export async function sendMetaPurchase(order: Order): Promise<void> {
 }
 
 export async function retryMetaPurchases(): Promise<void> {
-  const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
+  const token = metaToken();
   if (!token) return;
   const pending = await db().where<Attribution>(COLLECTION, "kind", "meta_purchase");
   const orders = await db().where<Order>("orders", "id", pending.map((row) => row.orderId));

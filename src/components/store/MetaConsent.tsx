@@ -10,20 +10,18 @@ import styles from "./meta-consent.module.css";
 const copy = {
   en: {
     title: "Advertising privacy",
-    detail: "Allow Meta to measure visits and paid orders from Facebook and Instagram ads. Your choice does not affect invitations or checkout.",
-    allow: "Allow Meta tracking",
-    deny: "Keep it off",
-    stateAllow: "Meta tracking is allowed on this browser.",
+    allow: "Turn Meta tracking on",
+    deny: "Turn Meta tracking off",
+    stateAllow: "Meta tracking is on for this browser. It helps us measure visits and paid orders from Facebook and Instagram ads. Turning it off does not affect invitations or checkout.",
     stateDeny: "Meta tracking is off on this browser.",
     error: "We couldn’t save your choice. Please try again.",
     privacy: "Privacy & cookie settings",
   },
   ar: {
     title: "خصوصية الإعلانات",
-    detail: "اسمح لـ Meta بقياس الزيارات والطلبات المدفوعة من إعلانات فيسبوك وإنستغرام. اختيارك لا يؤثر على الدعوات أو الدفع.",
-    allow: "السماح بتتبع Meta",
-    deny: "عدم السماح",
-    stateAllow: "تتبع Meta مسموح على هذا المتصفح.",
+    allow: "تشغيل تتبع Meta",
+    deny: "إيقاف تتبع Meta",
+    stateAllow: "تتبع Meta يعمل على هذا المتصفح، ويساعدنا على قياس الزيارات والطلبات المدفوعة من إعلانات فيسبوك وإنستغرام. إيقافه لا يؤثر على الدعوات أو الدفع.",
     stateDeny: "تتبع Meta متوقف على هذا المتصفح.",
     error: "تعذّر حفظ اختيارك. حاول مرة أخرى.",
     privacy: "الخصوصية وإعدادات ملفات الارتباط",
@@ -31,7 +29,8 @@ const copy = {
 };
 const CHOICE_KEY = "naila_meta_choice";
 
-export default function MetaConsent({ initial, pixelId }: { initial: MetaConsentChoice | null; pixelId?: string }) {
+/** Storefront: loads the pixel unless this browser opted out. Privacy page (no pixelId): the on/off switch. */
+export default function MetaConsent({ initial, pixelId }: { initial: MetaConsentChoice; pixelId?: string }) {
   const { lang } = useSiteLang();
   const text = copy[lang];
   const [choice, setChoice] = useState(initial);
@@ -91,16 +90,11 @@ export default function MetaConsent({ initial, pixelId }: { initial: MetaConsent
     <>
       {pixelId && choice === "allow" && <StorefrontMetaPixel pixelId={pixelId} />}
       {!inSettings && <footer className={styles.footer}><a href={langPath(lang, "/privacy")}>{text.privacy}</a></footer>}
-      {(inSettings || !choice) && (
-        <section
-          className={inSettings ? styles.settings : styles.prompt}
-          dir={lang === "ar" ? "rtl" : "ltr"}
-          aria-label={text.title}
-        >
+      {inSettings && (
+        <section className={styles.settings} dir={lang === "ar" ? "rtl" : "ltr"} aria-label={text.title}>
           <div>
             <h2>{text.title}</h2>
-            <p>{inSettings && choice ? (choice === "allow" ? text.stateAllow : text.stateDeny) : text.detail}</p>
-            {!inSettings && <a href={langPath(lang, "/privacy")}>{text.privacy}</a>}
+            <p>{choice === "allow" ? text.stateAllow : text.stateDeny}</p>
             {error && <p role="alert">{text.error}</p>}
           </div>
           <div className={styles.actions}>

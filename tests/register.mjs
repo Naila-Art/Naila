@@ -34,6 +34,8 @@ registerHooks({
       const found = tryFile(path.resolve(parentDir, specifier));
       if (found) return { shortCircuit: true, url: found };
     }
+    // Next ships its subpath entry points (next/headers, next/server) as CommonJS files without an exports map.
+    if (/^next\/[a-z-]+$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
     return nextResolve(specifier, context);
   },
 });

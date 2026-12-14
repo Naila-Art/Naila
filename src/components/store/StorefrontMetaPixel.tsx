@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { stripLang } from "@/lib/locale";
 import { hasTrackableReferrer } from "@/lib/storefront-analytics";
 
 type MetaPixel = {
@@ -16,6 +17,21 @@ type MetaPixel = {
 
 let lastPageView: string | undefined;
 let initialized = false;
+const CHECKOUT_PATHS = new Set(["/create", "/request"]);
+
+/** Fires the event in the browser and on the server with one event_id, so Meta deduplicates them. */
+function track(pixelId: string, name: string, contentId?: string) {
+  const { fbq } = window as Window & { fbq?: MetaPixel };
+  if (!fbq) return;
+  const eventId = crypto.randomUUID();
+  fbq("trackSingle", pixelId, name, contentId ? { content_ids: [contentId], content_type: "product" } : {}, { eventID: eventId });
+  void fetch("/api/marketing/event", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, eventId, url: window.location.href, ...(contentId ? { contentId } : {}) }),
+    keepalive: true,
+  }).catch(() => {});
+}
 
 export function pauseMetaPixel() {
   const { fbq } = window as Window & { fbq?: MetaPixel };
@@ -68,8 +84,23 @@ export default function StorefrontMetaPixel({ pixelId }: { pixelId: string }) {
     }
 
     lastPageView = pathname;
-    fbq("trackSingle", pixelId, "PageView");
+    track(pixelId, "PageView");
+    const template = /^\/t\/([^/]+)\/?$/.exec(stripLang(pathname).path)?.[1];
+    if (template) track(pixelId, "ViewContent", decodeURIComponent(template));
   }, [pathname, pixelId]);
+
+  useEffect(() => {
+    function onClick(event: MouseEvent) {
+      if (!lastPageView || event.defaultPrevented || event.button !== 0) return;
+      const link = (event.target as Element | null)?.closest?.("a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || !CHECKOUT_PATHS.has(stripLang(url.pathname).path)) return;
+      track(pixelId, "InitiateCheckout", url.searchParams.get("t") ?? undefined);
+    }
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [pixelId]);
 
   return null;
 }

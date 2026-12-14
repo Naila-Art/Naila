@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import { setMetaConsent } from "@/lib/meta-consent";
+import { isSameOrigin } from "@/lib/meta-capi";
+import { discardMetaPurchasesFor } from "@/lib/meta-purchases";
 
 export async function POST(req: Request) {
-  const origin = req.headers.get("origin");
-  const host = req.headers.get("host");
-  if (!origin || !host || ![ `https://${host}`, `http://${host}` ].includes(origin)) {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
+  if (!isSameOrigin(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const body = await req.json().catch(() => null);
   if (body?.choice !== "allow" && body?.choice !== "deny") {
     return NextResponse.json({ error: "invalid_choice" }, { status: 400 });
   }
-  await setMetaConsent(body.choice);
+  const fbp = await setMetaConsent(body.choice);
+  if (body.choice === "deny") await discardMetaPurchasesFor(fbp).catch(() => console.error("Could not discard Meta purchases"));
   return NextResponse.json({ ok: true });
 }

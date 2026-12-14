@@ -1,49 +1,32 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { db } from "./db";
 
+/**
+ * Meta tracking is on by default. A visitor can opt out from the privacy page,
+ * which stores "deny" in this cookie for the browser.
+ */
 const COOKIE = "naila_meta_consent";
-const MAX_AGE = 180 * 24 * 60 * 60;
+const MAX_AGE = 365 * 24 * 60 * 60;
 export type MetaConsentChoice = "allow" | "deny";
 
-function isReceipt(value?: string): value is string {
-  return !!value && /^[a-f0-9-]{36}$/.test(value);
-}
-
-export async function hasMetaConsent(receipt: string): Promise<boolean> {
-  if (!isReceipt(receipt)) return false;
-  const [row] = await db().where<{ expiresAt: number }>("settings", "id", `meta-consent:${receipt}`);
-  return !!row && row.expiresAt > Date.now();
-}
-
-export async function getMetaConsent() {
+export async function getMetaConsent(): Promise<{ choice: MetaConsentChoice }> {
   const value = (await cookies()).get(COOKIE)?.value;
-  const receipt = isReceipt(value) && await hasMetaConsent(value).catch(() => false) ? value : null;
-  const choice: MetaConsentChoice | null = receipt ? "allow" : value === "deny" ? "deny" : null;
-  return { choice, receipt };
+  return { choice: value === "deny" ? "deny" : "allow" };
 }
 
-export async function setMetaConsent(choice: MetaConsentChoice) {
+export async function setMetaConsent(choice: MetaConsentChoice): Promise<string | undefined> {
   const jar = await cookies();
-  const current = jar.get(COOKIE)?.value;
-  let value: string = choice;
+  const fbp = jar.get("_fbp")?.value;
   if (choice === "allow") {
-    value = isReceipt(current) && await hasMetaConsent(current) ? current : randomUUID();
-    await db().put("settings", [{
-      id: `meta-consent:${value}`,
-      data: { kind: "meta_consent", id: `meta-consent:${value}`, expiresAt: Date.now() + MAX_AGE * 1000 },
-    }]);
-  } else if (isReceipt(current)) {
-    await db().remove("settings", "id", `meta-consent:${current}`);
+    jar.delete(COOKIE);
+    return undefined;
   }
-  jar.set(COOKIE, value, { path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production", maxAge: MAX_AGE });
-  if (choice === "deny") {
-    const host = (await headers()).get("host")?.split(":")[0];
-    for (const name of ["_fbp", "_fbc"]) {
-      jar.set(name, "", { path: "/", maxAge: 0 });
-      if (host === "naila.cc" || host === "www.naila.cc") jar.set(name, "", { path: "/", domain: "naila.cc", maxAge: 0 });
-    }
+  jar.set(COOKIE, "deny", { path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production", maxAge: MAX_AGE });
+  const host = (await headers()).get("host")?.split(":")[0];
+  for (const name of ["_fbp", "_fbc"]) {
+    jar.set(name, "", { path: "/", maxAge: 0 });
+    if (host === "naila.cc" || host === "www.naila.cc") jar.set(name, "", { path: "/", domain: "naila.cc", maxAge: 0 });
   }
+  return fbp;
 }
