@@ -1,0 +1,5 @@
+{
+  "name": "Naila",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
+  "postCreateCommand": "bash scripts/cloud-setup.sh"
+}

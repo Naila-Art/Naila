@@ -1,0 +1,4 @@
+{
+  "install": "bash scripts/cloud-setup.sh",
+  "start": "echo 'Naila cloud environment ready'"
+}
