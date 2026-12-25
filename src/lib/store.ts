@@ -136,6 +136,10 @@ export function getEventByManageToken(manageToken: string): Promise<EventData | 
   return one<EventData>("events", "manageToken", manageToken);
 }
 
+export function listGuests(eventId: string): Promise<Guest[]> {
+  return db().where<Guest>("guests", "eventId", eventId);
+}
+
 export async function getEventDashboard(eventId: string) {
   const [views, rsvps, allGuests, wishes] = await Promise.all([
     db().where<GuestView>("views", "eventId", eventId),
@@ -197,9 +201,11 @@ export async function updateGuestMessage(eventId: string, guestId: string, messa
 
 export async function deleteGuest(eventId: string, guestId: string): Promise<boolean> {
   if (!(await guestOf(eventId, guestId))) return false;
-  await db().remove("rsvps", "guestId", guestId);
-  await db().remove("views", "guestId", guestId);
-  await db().remove("guests", "id", guestId);
+  await Promise.all([
+    db().remove("rsvps", "guestId", guestId),
+    db().remove("views", "guestId", guestId),
+    db().remove("guests", "id", guestId),
+  ]);
   return true;
 }
 
@@ -470,9 +476,14 @@ export async function resolveChangeRequest(id: string): Promise<boolean> {
 // Music library & per-template assignments (admin + built-in 50-track suite)
 // ---------------------------------------------------------------------------
 
+const uploadedMusic = unstable_cache(
+  async () => (await db().list<MusicTrack>("music")).sort(byNewest),
+  ["uploaded-music"],
+  { tags: ["music"], revalidate: CATALOG_TTL },
+);
+
 export async function listMusic(): Promise<MusicTrack[]> {
-  const uploaded = (await db().list<MusicTrack>("music")).sort(byNewest);
-  return [...uploaded, ...BUILT_IN_MUSIC];
+  return [...(await uploadedMusic()), ...BUILT_IN_MUSIC];
 }
 
 export async function getMusic(id: string): Promise<MusicTrack | null> {
@@ -480,11 +491,12 @@ export async function getMusic(id: string): Promise<MusicTrack | null> {
   if (id.startsWith("lib_")) {
     return BUILT_IN_MUSIC.find((t) => t.id === id) ?? null;
   }
-  return (await one<MusicTrack>("music", "id", id)) ?? BUILT_IN_MUSIC.find((t) => t.id === id) ?? null;
+  return (await uploadedMusic()).find((t) => t.id === id) ?? BUILT_IN_MUSIC.find((t) => t.id === id) ?? null;
 }
 
 export async function addMusic(track: MusicTrack): Promise<MusicTrack> {
   await put("music", track.id, track);
+  revalidateTag("music");
   return track;
 }
 
@@ -492,6 +504,7 @@ export async function deleteMusic(id: string): Promise<boolean> {
   if (!id || id.startsWith("lib_") || BUILT_IN_MUSIC.some((t) => t.id === id)) return false;
   const removed = (await db().remove("music", "id", id)) > 0;
   if (removed) {
+    revalidateTag("music");
     const row = await one<{ id: string; map?: Record<string, string> }>("settings", "id", "templateMusic");
     if (row?.map) {
       let changed = false;
@@ -569,13 +582,16 @@ export async function purgeExpiredGuestData(now = new Date()): Promise<{ events:
   const cutoff = now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000;
   const expired = (await listEvents()).filter((e) => new Date(e.date).getTime() < cutoff).map((e) => e.id);
   let guests = 0;
-  // Batches keep the request URL short.
+  // Batches keep the request URL short; the four collections are independent.
   for (let i = 0; i < expired.length; i += 100) {
     const ids = expired.slice(i, i + 100);
-    await db().remove("rsvps", "eventId", ids);
-    await db().remove("wishes", "eventId", ids);
-    await db().remove("views", "eventId", ids);
-    guests += await db().remove("guests", "eventId", ids);
+    const [, , , removedGuests] = await Promise.all([
+      db().remove("rsvps", "eventId", ids),
+      db().remove("wishes", "eventId", ids),
+      db().remove("views", "eventId", ids),
+      db().remove("guests", "eventId", ids),
+    ]);
+    guests += removedGuests;
   }
   return { events: expired.length, guests };
 }
@@ -685,12 +701,19 @@ function defaultPaymentMethods(): PaymentMethodConfig[] {
   ];
 }
 
+const savedPaymentMethods = unstable_cache(
+  async () => (await one<{ value?: PaymentMethodConfig[] }>("settings", "id", "paymentMethods"))?.value ?? null,
+  ["payment-methods"],
+  { tags: ["payment-methods"], revalidate: CATALOG_TTL },
+);
+
 export async function listPaymentMethods(): Promise<PaymentMethodConfig[]> {
-  return (await one<{ value?: PaymentMethodConfig[] }>("settings", "id", "paymentMethods"))?.value ?? defaultPaymentMethods();
+  return (await savedPaymentMethods()) ?? defaultPaymentMethods();
 }
 
 export async function savePaymentMethods(methods: PaymentMethodConfig[]): Promise<PaymentMethodConfig[]> {
   await put("settings", "paymentMethods", { value: methods });
+  revalidateTag("payment-methods");
   return methods;
 }
 
@@ -698,12 +721,19 @@ export async function savePaymentMethods(methods: PaymentMethodConfig[]): Promis
 // Site settings (dashboard)
 // ---------------------------------------------------------------------------
 
+const savedSiteSettings = unstable_cache(
+  async () => (await one<StoredSiteSettings>("settings", "id", "siteSettings")) ?? null,
+  ["site-settings"],
+  { tags: ["site-settings"], revalidate: CATALOG_TTL },
+);
+
 export function getStoredSiteSettings(): Promise<StoredSiteSettings | null> {
-  return one<StoredSiteSettings>("settings", "id", "siteSettings");
+  return savedSiteSettings();
 }
 
 export async function saveSiteSettings(settings: StoredSiteSettings): Promise<StoredSiteSettings> {
   await put("settings", "siteSettings", settings);
+  revalidateTag("site-settings");
   return settings;
 }
 

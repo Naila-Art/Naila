@@ -19,6 +19,12 @@ export default async function OrdersPage({ searchParams }: Props) {
     listPaymentMethods(),
   ]);
   const eventById = new Map(events.map((e) => [e.id, e]));
+  const changesByEvent = new Map<string, typeof changes>();
+  for (const c of changes) {
+    const list = changesByEvent.get(c.eventId);
+    if (list) list.push(c);
+    else changesByEvent.set(c.eventId, [c]);
+  }
   const h = await headers();
   const origin = (process.env.SITE_URL?.trim() || `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`).replace(/\/+$/, "");
 
@@ -42,7 +48,7 @@ export default async function OrdersPage({ searchParams }: Props) {
           generalText: e.generalText,
         },
       },
-      changes: e ? changes.filter((c) => c.eventId === e.id) : [],
+      changes: e ? (changesByEvent.get(e.id) ?? []) : [],
     };
   });
 

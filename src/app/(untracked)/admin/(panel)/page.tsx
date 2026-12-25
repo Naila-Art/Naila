@@ -8,8 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** Admin home: what needs action, clients and orders. Money lives on the finance page (its own password). */
 export default async function AdminHome() {
-  const s = await adminOverview();
-  const { t } = await getAdminT();
+  const [s, { t }] = await Promise.all([adminOverview(), getAdminT()]);
   const H = t.home;
 
   return (

@@ -9,5 +9,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-  return <TemplatesAdmin initialTemplates={await listTemplates()} initialUsage={await templateUsage()} />;
+  const [initialTemplates, initialUsage] = await Promise.all([listTemplates(), templateUsage()]);
+  return <TemplatesAdmin initialTemplates={initialTemplates} initialUsage={initialUsage} />;
 }

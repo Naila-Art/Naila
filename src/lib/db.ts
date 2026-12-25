@@ -215,8 +215,14 @@ function jsonFile(): Backend {
     return run;
   }
 
-  const matches = (id: string, data: object, field: string, values: string[]) =>
-    values.includes(field === "id" ? id : String((data as Record<string, unknown>)[field]));
+  const matcher = (field: string, values: string[]) => {
+    if (values.length === 1) {
+      const target = values[0];
+      return (id: string, data: object) => (field === "id" ? id : String((data as Record<string, unknown>)[field])) === target;
+    }
+    const set = new Set(values);
+    return (id: string, data: object) => set.has(field === "id" ? id : String((data as Record<string, unknown>)[field]));
+  };
 
   return {
     async list<T>(c: Collection) {
@@ -224,8 +230,10 @@ function jsonFile(): Backend {
     },
     async where<T>(c: Collection, field: string, value: string | string[]) {
       const values = asList(value);
+      if (values.length === 0) return [];
+      const matches = matcher(field, values);
       return Object.entries((await load())[c] ?? {})
-        .filter(([id, data]) => matches(id, data, field, values))
+        .filter(([id, data]) => matches(id, data))
         .map(([, data]) => data) as T[];
     },
     put(c, rows) {
@@ -244,11 +252,13 @@ function jsonFile(): Backend {
     },
     remove(c, field, value) {
       const values = asList(value);
+      if (values.length === 0) return Promise.resolve(0);
+      const matches = matcher(field, values);
       return mutate((db) => {
         const table = db[c] ?? {};
         let n = 0;
         for (const [id, data] of Object.entries(table)) {
-          if (matches(id, data, field, values)) {
+          if (matches(id, data)) {
             delete table[id];
             n++;
           }
