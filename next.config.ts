@@ -16,6 +16,25 @@ const nextConfig: NextConfig = {
   // Lets a production build run next to `next dev` (e.g. NEXT_DIST_DIR=.next-prod) without clobbering it.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   htmlLimitedBots: HTML_LIMITED_BOTS,
+  // Prevent @vercel/nft from crawling local media/recordings/test dirs or static public/ assets
+  // (Vercel serves public/ directly from its CDN; no server route reads public/ via fs).
+  outputFileTracingExcludes: {
+    "*": [
+      "./recordings/**",
+      "./Video References - ignore/**",
+      "./gflow-test/**",
+      "./proof/**",
+      "./data/**",
+      "./scripts/**",
+      "./tests/**",
+      "./.git/**",
+      "./public/**",
+    ],
+  },
+  experimental: {
+    optimizePackageImports: ["lucide-react"],
+    webpackMemoryOptimizations: true,
+  },
   async headers() {
     return [
       {

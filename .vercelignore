@@ -3,6 +3,15 @@ Video References - ignore
 recordings
 gflow-test
 data
+proof
 .next*
 *.tsbuildinfo
+.eslintcache
 .claude
+.agents
+.cursor
+.devcontainer
+.githooks
+.impeccable
+tests
+scripts

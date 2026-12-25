@@ -29,14 +29,25 @@
     }
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    ".next-prod/types/**/*.ts",
-    ".next/types/**/*.ts",
-    "next-env.d.ts"
+    "next-env.d.ts",
+    "next.config.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "tests/**/*.ts",
+    ".next/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    ".next-prod"
+    ".next-prod",
+    ".next-check",
+    "out",
+    "build",
+    ".vercel",
+    "recordings",
+    "gflow-test",
+    "Video References - ignore",
+    "public",
+    "data",
+    "proof"
   ]
 }
