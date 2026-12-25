@@ -116,9 +116,11 @@ function reconcile() {
 
   const scored = candidates
     .map(([el, entry]) => {
-      const liveRect = el.getBoundingClientRect();
+      const cached = entry.rect;
       const rect =
-        liveRect.width > 0 || liveRect.height > 0 ? liveRect : entry.rect;
+        cached && (cached.width > 0 || cached.height > 0)
+          ? cached
+          : el.getBoundingClientRect();
       const dx = rect ? Math.abs(rect.left + rect.width / 2 - vw / 2) / vw : 1;
       const dy = rect ? Math.abs(rect.top + rect.height / 2 - vh / 2) / vh : 1;
       let score = entry.ratio - dy * 0.9 - dx * (isMobile ? 1.1 : 0.25);
@@ -155,6 +157,9 @@ function onVisibilityChange() {
 }
 
 function onResize() {
+  for (const entry of entries.values()) {
+    entry.rect = null;
+  }
   scheduleReconcile();
 }
 
