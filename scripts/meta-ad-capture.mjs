@@ -30,7 +30,11 @@ fs.rmSync(framesDir, { recursive: true, force: true });
 fs.mkdirSync(framesDir, { recursive: true });
 
 const W = 390, H = 844, DSF = 3;
+const frames = [];
+const events = [];
+const pendingWrites = [];
 const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required", "--hide-scrollbars"] });
+try {
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DSF, isMobile: true, hasTouch: true });
 await ctx.addCookies([{ name: "naila_lang", value: lang, url: base }]);
 // Strip storefront chrome so only the guest-facing invitation is on screen.
@@ -93,17 +97,15 @@ await page.evaluate((lang) => {
 await page.waitForTimeout(1200);
 
 const cdp = await ctx.newCDPSession(page);
-const frames = [];
 let n = 0;
 let live = true;
 cdp.on("Page.screencastFrame", async ({ data, metadata, sessionId }) => {
   if (!live) return void cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
   const file = `f${String(n++).padStart(5, "0")}.jpg`;
-  fs.writeFileSync(path.join(framesDir, file), Buffer.from(data, "base64"));
   frames.push({ file, t: metadata.timestamp });
+  pendingWrites.push(fs.promises.writeFile(path.join(framesDir, file), Buffer.from(data, "base64")));
   cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
 });
-const events = [];
 const mark = (name, extra = {}) => events.push({ name, t: Date.now() / 1000, ...extra });
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 1170, maxHeight: 2532, everyNthFrame: 1 });
 mark("start");
@@ -162,8 +164,8 @@ const ys = [];
 const shoot = async (tAt) => {
   const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 92, fromSurface: true });
   const file = `f${String(n++).padStart(5, "0")}.jpg`;
-  fs.writeFileSync(path.join(framesDir, file), Buffer.from(data, "base64"));
   frames.push({ file, t: tAt });
+  pendingWrites.push(fs.promises.writeFile(path.join(framesDir, file), Buffer.from(data, "base64")));
 };
 const seen = new Set();
 for (let i = 0; i < ys.length; i++) {
@@ -183,7 +185,10 @@ for (let j = 1; j <= Math.round(2.6 * FPS); j++) {
 }
 events.push({ name: "end", t: settledT + 2.6 });
 await page.waitForTimeout(300);
-await browser.close();
+await Promise.all(pendingWrites);
+} finally {
+  await browser.close().catch(() => {});
+}
 
 fs.writeFileSync(path.join(outDir, "capture.json"), JSON.stringify({ id, lang, size: [1170, 2532], frames, events }, null, 1));
 const span = frames.at(-1).t - frames[0].t;

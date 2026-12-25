@@ -41,35 +41,42 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rec-"));
 // Record at the phone's own CSS size: Playwright pads, it does not upscale, so a larger
 // `size` leaves the page in the top-left quarter of the frame. Upscale afterwards instead.
 const W = 390, H = 844;
-const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-const ctx = await browser.newContext({
-  viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-  recordVideo: { dir: tmp, size: { width: W, height: H } },
-});
-if (lang) await ctx.addCookies([{ name: "naila_lang", value: lang, url: new URL(url).origin }]);
-const page = await ctx.newPage();
-const t0 = Date.now();
-await page.goto(url, { waitUntil: "networkidle" });
-await page.waitForTimeout(3000);
-const tapMs = Date.now() - t0;
-await page.locator("main button").first().tap();
-await page.waitForTimeout(9000);
-const total = await page.evaluate(() => document.documentElement.scrollHeight);
-for (let y = 0; y < total; y += 6) {
-  await page.evaluate((v) => window.scrollTo(0, v), y);
-  await page.waitForTimeout(16);
-}
-await page.waitForTimeout(3500);
-await ctx.close();
-await browser.close();
+let tapMs = 0;
+try {
+  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  try {
+    const ctx = await browser.newContext({
+      viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+      recordVideo: { dir: tmp, size: { width: W, height: H } },
+    });
+    if (lang) await ctx.addCookies([{ name: "naila_lang", value: lang, url: new URL(url).origin }]);
+    const page = await ctx.newPage();
+    const t0 = Date.now();
+    await page.goto(url, { waitUntil: "networkidle" });
+    await page.waitForTimeout(3000);
+    tapMs = Date.now() - t0;
+    await page.locator("main button").first().tap();
+    await page.waitForTimeout(9000);
+    const total = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < total; y += 6) {
+      await page.evaluate((v) => window.scrollTo(0, v), y);
+      await page.waitForTimeout(16);
+    }
+    await page.waitForTimeout(3500);
+    await ctx.close();
+  } finally {
+    await browser.close().catch(() => {});
+  }
 
-const webm = path.join(tmp, fs.readdirSync(tmp).find((f) => f.endsWith(".webm")));
-const v = ["-filter_complex", `[0:v]scale=${W * 2}:${H * 2}:flags=lanczos,setsar=1[v]` + (audio ? `;[1:a]adelay=${tapMs}|${tapMs}[a]` : "")];
-execFileSync("ffmpeg", [
-  "-loglevel", "error", "-y", "-i", webm, ...(audio ? ["-i", audio] : []), ...v,
-  "-map", "[v]", ...(audio ? ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"] : []),
-  "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", out,
-]);
-execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", out, "-vf", "fps=1/6,scale=130:-1,tile=8x2", "-frames:v", "1", out.replace(/\.mp4$/, "-sheet.jpg")]);
-fs.rmSync(tmp, { recursive: true, force: true });
+  const webm = path.join(tmp, fs.readdirSync(tmp).find((f) => f.endsWith(".webm")));
+  const v = ["-filter_complex", `[0:v]scale=${W * 2}:${H * 2}:flags=lanczos,setsar=1[v]` + (audio ? `;[1:a]adelay=${tapMs}|${tapMs}[a]` : "")];
+  execFileSync("ffmpeg", [
+    "-loglevel", "error", "-y", "-i", webm, ...(audio ? ["-i", audio] : []), ...v,
+    "-map", "[v]", ...(audio ? ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"] : []),
+    "-c:v", "libx264", "-threads", "4", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", out,
+  ]);
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", out, "-vf", "fps=1/6,scale=130:-1,tile=8x2", "-frames:v", "1", out.replace(/\.mp4$/, "-sheet.jpg")]);
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
 console.log(JSON.stringify({ out, tapMs }));

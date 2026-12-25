@@ -14,12 +14,14 @@ Reads scripts/meta-ads.json for copy and music. One ffmpeg encode at a time.
 from __future__ import annotations
 
 import bisect
+import fcntl
 import json
 import math
 import random
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -49,6 +51,26 @@ FRAMED = (float(CARD_X), float(CARD_Y), float(CARD_W), float(CARD_H))
 CAPTION_KEYS = [("countdown", r"count|باقي على الفرح"), ("evening", r"evening|برنامج الليلة"), ("rsvp", r"join|هتشرفنا"),
                 ("wishes", r"wish|تهنئة"), ("location", r"location|اللوكيشن")]
 BBOX: dict[int, tuple] = {}
+ALPHA_CH: dict[int, Image.Image] = {}
+_ALPHA_LUTS: dict[int, list[int]] = {}
+
+
+def _alpha_lut(alpha: float) -> list[int]:
+    """Quantized 256-entry alpha scaling LUT (avoids per-frame Python lambda callbacks in Pillow)."""
+    q = max(0, min(255, round(alpha * 255)))
+    lut = _ALPHA_LUTS.get(q)
+    if lut is None:
+        scale = q / 255.0
+        lut = [round(i * scale) for i in range(256)]
+        _ALPHA_LUTS[q] = lut
+    return lut
+
+
+def _take_lock():
+    """Block until no other meta-ad-compose run is encoding (matches scripts/template-assets.py)."""
+    f = open(Path(tempfile.gettempdir()) / "naila-meta-ad-compose.lock", "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f
 
 
 def vis(layer: Image.Image) -> tuple[int, int]:
@@ -174,8 +196,13 @@ def put(canvas: Image.Image, layer: Image.Image, cx: float, top: float, alpha: f
     if alpha <= 0.01:
         return
     if alpha < 1:
+        lid = id(layer)
+        base_alpha = ALPHA_CH.get(lid)
+        if base_alpha is None:
+            base_alpha = layer.getchannel("A")
+            ALPHA_CH[lid] = base_alpha
         layer = layer.copy()
-        layer.putalpha(layer.getchannel("A").point(lambda a: a * alpha))
+        layer.putalpha(base_alpha.point(_alpha_lut(alpha)))
     canvas.alpha_composite(layer, (round(cx - layer.width / 2), round(top + rise)))
 
 
@@ -220,13 +247,16 @@ class Scenery:
                 "tw": rnd.uniform(0.4, 1.1),
             })
         self.sprites = {}
+        self.sprite_alphas = {}
         for r in {m["r"] for m in self.motes}:
             size = r * 6
             sp = Image.new("RGBA", (size, size), warm + (0,))
             a = Image.new("L", (size, size), 0)
             ImageDraw.Draw(a).ellipse((size / 2 - r, size / 2 - r, size / 2 + r, size / 2 + r), fill=255)
-            sp.putalpha(a.filter(ImageFilter.GaussianBlur(r * 0.9)))
+            blurred = a.filter(ImageFilter.GaussianBlur(r * 0.9))
+            sp.putalpha(blurred)
             self.sprites[r] = sp
+            self.sprite_alphas[r] = blurred
 
     def frame(self, t: float) -> Image.Image:
         k = t / self.duration
@@ -237,10 +267,11 @@ class Scenery:
             y = (m["y"] - m["v"] * t) % (H + 80) - 40
             x = m["x"] + math.sin(t * 0.5 + m["ph"]) * m["sway"]
             a = m["a"] * (0.65 + 0.35 * math.sin(t * m["tw"] * 2 + m["ph"]))
-            sp = self.sprites[m["r"]]
+            r = m["r"]
+            sp = self.sprites[r]
             if a < 1:
                 sp = sp.copy()
-                sp.putalpha(sp.getchannel("A").point(lambda v, a=a: v * a))
+                sp.putalpha(self.sprite_alphas[r].point(_alpha_lut(a)))
             c.alpha_composite(sp, (round(x - sp.width / 2), round(y - sp.height / 2)))
         return c
 
@@ -262,6 +293,16 @@ class Phone:
         ImageDraw.Draw(sh).rounded_rectangle((pad, pad + 30, pad + ow, pad + oh + 30), radius=RADIUS + BEZEL, fill=200)
         self.shadow = sh.filter(ImageFilter.GaussianBlur(46))
         self.pad = pad
+        # Pre-rendered floating phone shadow + bezel for steady p==0 frames (>60% of the video).
+        self._static_shadow = Image.new("RGBA", self.shadow.size, (0, 0, 0, 255))
+        self._static_shadow.putalpha(self.shadow)
+        self._static_bezel = Image.new("RGBA", (ow, oh), (16, 15, 17, 255))
+        self._static_bezel.putalpha(rounded_mask(ow, oh, RADIUS + BEZEL))
+        ImageDraw.Draw(self._static_bezel).rounded_rectangle(
+            (1, 1, ow - 2, oh - 2), radius=round(RADIUS + BEZEL), outline=(255, 255, 255, 46), width=2
+        )
+        self._shot_cache_key: tuple[int, int, int] | None = None
+        self._shot_cache_img: Image.Image | None = None
 
     def draw(self, canvas: Image.Image, shot: Image.Image, p: float, full=FULL, framed=FRAMED, curve=None):
         """p: 0 = floating phone, 1 = full-bleed."""
@@ -270,22 +311,36 @@ class Phone:
         wi, hi = round(w), round(h)
         r = RADIUS * (1 - e)
         b = BEZEL * (1 - e)
+        is_static_framed = e == 0.0 and wi == CARD_W and hi == CARD_H
         if e < 0.995:
-            # Shadow and bezel, fading as the phone dissolves into the frame.
-            s = self.shadow.resize((round(self.shadow.width * w / CARD_W), round(self.shadow.height * h / CARD_H)))
-            sa = s.point(lambda v: v * (1 - e))
-            black = Image.new("RGBA", s.size, (0, 0, 0, 255))
-            black.putalpha(sa)
-            canvas.alpha_composite(black, (round(x - (s.width - w) / 2), round(y - (s.height - h) / 2)))
-            ow, oh = round(w + 2 * b), round(h + 2 * b)
-            bez = Image.new("RGBA", (ow, oh), (16, 15, 17, round(255 * (1 - e) ** 0.5)))
-            bez.putalpha(rounded_mask(ow, oh, r + b).point(lambda v: v * (1 - e) ** 0.5))
-            ImageDraw.Draw(bez).rounded_rectangle((1, 1, ow - 2, oh - 2), radius=round(r + b), outline=(255, 255, 255, round(46 * (1 - e))), width=2)
-            canvas.alpha_composite(bez, (round(x - b), round(y - b)))
-        if (wi, hi) == (CARD_W, CARD_H) and framed is FRAMED:
-            scr, mask = shot.resize((wi, hi), Image.LANCZOS), self.mask_framed
+            if is_static_framed:
+                canvas.alpha_composite(
+                    self._static_shadow,
+                    (round(x - (self._static_shadow.width - w) / 2), round(y - (self._static_shadow.height - h) / 2)),
+                )
+                canvas.alpha_composite(self._static_bezel, (round(x - BEZEL), round(y - BEZEL)))
+            else:
+                # Shadow and bezel, fading as the phone dissolves into the frame.
+                s = self.shadow.resize((round(self.shadow.width * w / CARD_W), round(self.shadow.height * h / CARD_H)))
+                sa = s.point(_alpha_lut(1 - e))
+                black = Image.new("RGBA", s.size, (0, 0, 0, 255))
+                black.putalpha(sa)
+                canvas.alpha_composite(black, (round(x - (s.width - w) / 2), round(y - (s.height - h) / 2)))
+                ow, oh = round(w + 2 * b), round(h + 2 * b)
+                bez = Image.new("RGBA", (ow, oh), (16, 15, 17, round(255 * (1 - e) ** 0.5)))
+                bez.putalpha(rounded_mask(ow, oh, r + b).point(_alpha_lut((1 - e) ** 0.5)))
+                ImageDraw.Draw(bez).rounded_rectangle((1, 1, ow - 2, oh - 2), radius=round(r + b), outline=(255, 255, 255, round(46 * (1 - e))), width=2)
+                canvas.alpha_composite(bez, (round(x - b), round(y - b)))
+        cache_key = (id(shot), wi, hi)
+        if cache_key == self._shot_cache_key and self._shot_cache_img is not None:
+            scr = self._shot_cache_img
         else:
             scr = shot.resize((wi, hi), Image.LANCZOS if w < W * 0.98 else Image.BICUBIC)
+            self._shot_cache_key = cache_key
+            self._shot_cache_img = scr
+        if (wi, hi) == (CARD_W, CARD_H) and framed is FRAMED:
+            mask = self.mask_framed
+        else:
             mask = rounded_mask(wi, hi, r) if r > 0.5 else None
         canvas.paste(scr, (round(x), round(y)), mask)
         return x, y, w, h
@@ -361,6 +416,11 @@ def main():
     lang = "en"
     if "--lang" in args:
         i = args.index("--lang"); lang = args[i + 1]; del args[i:i + 2]
+    use_lock = True
+    if "--no-lock" in args:
+        use_lock = False
+        args.remove("--no-lock")
+    _lock = _take_lock() if use_lock else None  # noqa: F841
     tid = args[0]
     conf = json.loads((ROOT / "scripts/meta-ads.json").read_text())
     base_ad = next(a for a in conf["ads"] if a["id"] == tid)

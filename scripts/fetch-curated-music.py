@@ -9,10 +9,13 @@ memory stay bounded and Archive.org is never hammered.
 
 from __future__ import annotations
 
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -139,13 +142,19 @@ def transcode_clip(src: Path, dest: Path, seek_sec: float) -> float:
     tmp_out = dest.with_suffix(".tmp.m4a")
     if tmp_out.exists():
         tmp_out.unlink()
+    # Cap demuxing to clip_dur + 12s headroom so 10-15 min orchestral MP3s aren't decoded past the clip.
+    read_limit = min(dur - safe_seek, clip_dur + 12.0)
     cmd = [
         "ffmpeg",
         "-y",
         "-hide_banner",
         "-loglevel",
         "error",
+        "-threads",
+        "2",
         *(["-ss", f"{safe_seek:.2f}"] if safe_seek > 0 else []),
+        "-t",
+        f"{read_limit:.2f}",
         "-i",
         str(src),
         "-vn",
@@ -194,37 +203,87 @@ def write_credits() -> None:
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description="Fetch & transcode curated public-domain ceremony music.")
+    ap.add_argument(
+        "--download-workers",
+        type=int,
+        default=2,
+        help="Concurrent Archive.org download threads (1-4; ffmpeg transcoding always runs 1-at-a-time). Default: 2.",
+    )
+    ap.add_argument(
+        "--only",
+        help="Optional comma-separated list of track slugs to process.",
+    )
+    args = ap.parse_args()
+    workers = max(1, min(4, args.download_workers))
+    only_slugs = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     TMP_DIR.mkdir(parents=True, exist_ok=True)
 
     failures: list[tuple[str, str]] = []
     skipped = 0
     created = 0
+    ffmpeg_lock = threading.Lock()
+    print_lock = threading.Lock()
 
-    for idx, (slug, collection, remote_path, seek_sec, name, _name_ar, _mood, _tpl) in enumerate(MANIFEST, 1):
+    selected = [
+        (idx, entry)
+        for idx, entry in enumerate(MANIFEST, 1)
+        if only_slugs is None or entry[0] in only_slugs
+    ]
+
+    pending: list[tuple[int, tuple[str, str, str, float, str, str, str, str]]] = []
+    for idx, entry in selected:
+        slug = entry[0]
         dest = OUT_DIR / f"{slug}.m4a"
         if dest.exists() and dest.stat().st_size > MIN_VALID_BYTES:
             skipped += 1
             print(f"[{idx:02d}/{len(MANIFEST)}] SKIP {slug}.m4a ({dest.stat().st_size // 1024} KB)")
-            continue
+        else:
+            pending.append((idx, entry))
 
+    def process_one(idx: int, entry: tuple[str, str, str, float, str, str, str, str]) -> tuple[str, str | None]:
+        slug, collection, remote_path, seek_sec, name, _name_ar, _mood, _tpl = entry
+        dest = OUT_DIR / f"{slug}.m4a"
         encoded_path = urllib.parse.quote(remote_path, safe="/")
         url = f"https://archive.org/download/{collection}/{encoded_path}"
         tmp_mp3 = TMP_DIR / f"{slug}.mp3"
-
         try:
-            print(f"[{idx:02d}/{len(MANIFEST)}] FETCH {slug} <- {collection} ...", flush=True)
+            with print_lock:
+                print(f"[{idx:02d}/{len(MANIFEST)}] FETCH {slug} <- {collection} ...", flush=True)
             download_file(url, tmp_mp3)
-            clip_dur = transcode_clip(tmp_mp3, dest, seek_sec)
+            # Keep ffmpeg strictly 1-at-a-time so CPU and RAM stay bounded while next download runs.
+            with ffmpeg_lock:
+                clip_dur = transcode_clip(tmp_mp3, dest, seek_sec)
             size_kb = dest.stat().st_size // 1024
-            created += 1
-            print(f"[{idx:02d}/{len(MANIFEST)}] OK {slug}.m4a ({size_kb} KB, {clip_dur:.1f}s) — {name}", flush=True)
+            with print_lock:
+                print(f"[{idx:02d}/{len(MANIFEST)}] OK {slug}.m4a ({size_kb} KB, {clip_dur:.1f}s) — {name}", flush=True)
+            return slug, None
         except Exception as exc:  # noqa: BLE001
-            failures.append((slug, str(exc)))
-            print(f"[{idx:02d}/{len(MANIFEST)}] FAIL {slug}: {exc}", file=sys.stderr, flush=True)
+            with print_lock:
+                print(f"[{idx:02d}/{len(MANIFEST)}] FAIL {slug}: {exc}", file=sys.stderr, flush=True)
+            return slug, str(exc)
         finally:
             if tmp_mp3.exists():
                 tmp_mp3.unlink()
+
+    if workers == 1:
+        for idx, entry in pending:
+            slug, err = process_one(idx, entry)
+            if err:
+                failures.append((slug, err))
+            else:
+                created += 1
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(process_one, idx, entry) for idx, entry in pending]
+            for fut in as_completed(futs):
+                slug, err = fut.result()
+                if err:
+                    failures.append((slug, err))
+                else:
+                    created += 1
 
     write_credits()
     total_mb = sum(p.stat().st_size for p in OUT_DIR.glob("*.m4a")) / (1024 * 1024)
