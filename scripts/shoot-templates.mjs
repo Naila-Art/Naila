@@ -28,24 +28,27 @@ const [outDir, ...ids] = args;
 fs.mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-await ctx.addCookies([{ name: LANG_KEY, value: lang, url: base }]);
-await ctx.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch {} }, [LANG_KEY, lang]);
-const page = await ctx.newPage();
-for (const id of ids) {
-  const url = `${base}/t/${id}`;
-  try {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto(url, { waitUntil: "networkidle", timeout: 90000 });
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: path.join(outDir, `${id}-${lang}-threshold.jpg`), type: "jpeg", quality: 72 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.locator("main button").first().tap();
-    await page.waitForTimeout(900);
-    await page.screenshot({ path: path.join(outDir, `${id}-${lang}-revealed.jpg`), type: "jpeg", quality: 72 });
-    console.log("ok", id);
-  } catch (e) {
-    console.log("FAIL", id, String(e).slice(0, 160));
+try {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await ctx.addCookies([{ name: LANG_KEY, value: lang, url: base }]);
+  await ctx.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch {} }, [LANG_KEY, lang]);
+  const page = await ctx.newPage();
+  for (const id of ids) {
+    const url = `${base}/t/${id}`;
+    try {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto(url, { waitUntil: "networkidle", timeout: 90000 });
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(outDir, `${id}-${lang}-threshold.jpg`), type: "jpeg", quality: 72 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator("main button").first().tap();
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: path.join(outDir, `${id}-${lang}-revealed.jpg`), type: "jpeg", quality: 72 });
+      console.log("ok", id);
+    } catch (e) {
+      console.log("FAIL", id, String(e).slice(0, 160));
+    }
   }
+} finally {
+  await browser.close().catch(() => {});
 }
-await browser.close();

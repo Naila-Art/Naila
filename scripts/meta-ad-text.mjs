@@ -16,21 +16,24 @@ for (const base of [root, path.join(root, "gflow-test/batch")]) {
 const jobs = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const families = [...new Set(jobs.map((j) => `family=${j.family.replace(/ /g, "+")}:wght@${j.weight ?? 400}`))].join("&");
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1080, height: 600 }, deviceScaleFactor: 1 });
-await page.setContent(`<!doctype html><html><head>
+try {
+  const page = await browser.newPage({ viewport: { width: 1080, height: 600 }, deviceScaleFactor: 1 });
+  await page.setContent(`<!doctype html><html><head>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${families}&display=block">
 <style>html,body{margin:0;background:transparent} #t{display:inline-block;padding:40px;white-space:pre;text-align:center}</style>
 </head><body><div id="t"></div></body></html>`, { waitUntil: "networkidle" });
-for (const j of jobs) {
-  await page.evaluate((j) => {
-    const el = document.getElementById("t");
-    Object.assign(el.style, { fontFamily: `'${j.family}'`, fontWeight: String(j.weight ?? 400), fontSize: `${j.size}px`,
-      color: j.color, lineHeight: String(j.lineHeight ?? 1.5), letterSpacing: j.tracking ? `${j.tracking}px` : "normal" });
-    el.dir = j.dir ?? "rtl";
-    el.textContent = j.text;
-  }, j);
-  await page.evaluate(() => document.fonts.ready);
-  await page.locator("#t").screenshot({ path: j.out, omitBackground: true });
+  for (const j of jobs) {
+    await page.evaluate((j) => {
+      const el = document.getElementById("t");
+      Object.assign(el.style, { fontFamily: `'${j.family}'`, fontWeight: String(j.weight ?? 400), fontSize: `${j.size}px`,
+        color: j.color, lineHeight: String(j.lineHeight ?? 1.5), letterSpacing: j.tracking ? `${j.tracking}px` : "normal" });
+      el.dir = j.dir ?? "rtl";
+      el.textContent = j.text;
+    }, j);
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator("#t").screenshot({ path: j.out, omitBackground: true });
+  }
+} finally {
+  await browser.close().catch(() => {});
 }
-await browser.close();
 console.log(`rendered ${jobs.length}`);
