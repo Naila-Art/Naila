@@ -34,14 +34,19 @@ export default function EditorialManifesto({
     }
 
     let raf = 0;
+    let lastP = -1;
     const update = () => {
       const el = sectionRef.current;
       if (!el) return;
       const vh = window.innerHeight || 900;
       const rect = el.getBoundingClientRect();
       const totalTravel = Math.max(el.offsetHeight - vh, 1);
-      const p = Math.min(1, Math.max(0, -rect.top / totalTravel));
-      setProgress(p);
+      const raw = Math.min(1, Math.max(0, -rect.top / totalTravel));
+      const p = Math.round(raw * 1000) / 1000;
+      if (p !== lastP) {
+        lastP = p;
+        setProgress(p);
+      }
 
       // Update header tone while manifesto owns the viewport top
       if (rect.top <= 96 && rect.bottom >= vh * 0.55) {

@@ -122,47 +122,46 @@ function DotFieldCanvas() {
     let raf = 0;
     let pointerX = -9999;
     let pointerY = -9999;
+    let width = 0;
+    let height = 0;
+    let isVisible = true;
+    let rectLeft = 0;
+    let rectTop = 0;
+
+    const updateRect = () => {
+      const rect = canvas.getBoundingClientRect();
+      rectLeft = rect.left;
+      rectTop = rect.top;
+    };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = canvas.clientWidth || window.innerWidth;
-      const h = canvas.clientHeight || window.innerHeight;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      width = canvas.clientWidth || window.innerWidth;
+      height = canvas.clientHeight || window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      updateRect();
     };
-
-    resize();
-    window.addEventListener("resize", resize);
-
-    const onMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      pointerX = e.clientX - rect.left;
-      pointerY = e.clientY - rect.top;
-    };
-    const onLeave = () => {
-      pointerX = -9999;
-      pointerY = -9999;
-    };
-
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerleave", onLeave);
 
     const draw = (time: number) => {
-      const w = canvas.clientWidth || window.innerWidth;
-      const h = canvas.clientHeight || window.innerHeight;
+      raf = 0;
+      const w = width || canvas.clientWidth || window.innerWidth;
+      const h = height || canvas.clientHeight || window.innerHeight;
       ctx.clearRect(0, 0, w, h);
 
       const gap = 28;
       const t = time * 0.0008;
+      ctx.fillStyle = "#fcf7ed";
 
       for (let y = gap / 2; y < h; y += gap) {
+        const cosY = reduced ? 0 : Math.cos(y * 0.012 - t * 0.7);
         for (let x = gap / 2; x < w; x += gap) {
           let alpha = 0.14;
           let radius = 1.0;
 
           if (!reduced) {
-            const wave = Math.sin(x * 0.012 + t) * Math.cos(y * 0.012 - t * 0.7);
+            const wave = Math.sin(x * 0.012 + t) * cosY;
             alpha = 0.11 + (wave + 1) * 0.05;
 
             const dx = x - pointerX;
@@ -175,25 +174,80 @@ function DotFieldCanvas() {
             }
           }
 
-          ctx.fillStyle = `rgba(252, 247, 237, ${alpha.toFixed(3)})`;
+          ctx.globalAlpha = alpha;
           ctx.beginPath();
           ctx.arc(x, y, radius, 0, Math.PI * 2);
           ctx.fill();
         }
       }
+      ctx.globalAlpha = 1;
 
-      if (!reduced) {
+      if (!reduced && isVisible && !document.hidden) {
         raf = requestAnimationFrame(draw);
       }
     };
 
-    raf = requestAnimationFrame(draw);
+    const syncLoop = () => {
+      if (reduced) {
+        if (!raf) raf = requestAnimationFrame(draw);
+        return;
+      }
+      if (isVisible && !document.hidden) {
+        if (!raf) raf = requestAnimationFrame(draw);
+      } else if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
+    const onScroll = () => {
+      if (isVisible) updateRect();
+    };
+
+    resize();
+    window.addEventListener("resize", resize, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    const onMove = (e: PointerEvent) => {
+      if (!isVisible || document.hidden) return;
+      pointerX = e.clientX - rectLeft;
+      pointerY = e.clientY - rectTop;
+    };
+    const onLeave = () => {
+      pointerX = -9999;
+      pointerY = -9999;
+    };
+    const onVisibility = () => syncLoop();
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isVisible = entry.isIntersecting;
+          if (isVisible) updateRect();
+          syncLoop();
+        },
+        { threshold: 0 }
+      );
+      observer.observe(canvas);
+    }
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerleave", onLeave);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    syncLoop();
 
     return () => {
       cancelAnimationFrame(raf);
+      observer?.disconnect();
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerleave", onLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 

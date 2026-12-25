@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Lenis from "lenis";
 import { LandingEntranceProvider } from "./IntroCurtain";
 import LandingHeader, { type FooterHandoffState } from "./LandingHeader";
@@ -60,6 +60,15 @@ function templatePreviewVideoUrl(videoUrl?: string): string | undefined {
   return videoUrl;
 }
 
+const MemoHeroSection = memo(HeroSection);
+const MemoSwitchNarrative = memo(SwitchNarrative);
+const MemoOccasionRows = memo(OccasionRows);
+const MemoEditorialShowcase = memo(EditorialShowcase);
+const MemoEditorialManifesto = memo(EditorialManifesto);
+const MemoFeaturesBento = memo(FeaturesBento);
+const MemoPricingReviewsSplit = memo(PricingReviewsSplit);
+const MemoFaqAccordion = memo(FaqAccordion);
+
 export default function LandingExperience({
   brand,
   templates,
@@ -94,12 +103,26 @@ export default function LandingExperience({
 
     let raf = 0;
     const loop = (time: number) => {
+      raf = 0;
+      if (document.hidden) return;
       lenis.raf(time);
       raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
+    const syncLenis = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    document.addEventListener("visibilitychange", syncLenis);
+    syncLenis();
 
     return () => {
+      document.removeEventListener("visibilitychange", syncLenis);
       cancelAnimationFrame(raf);
       lenis.destroy();
     };
@@ -172,16 +195,26 @@ export default function LandingExperience({
 
       if (reduced || vw < 640) {
         smoothP = targetP;
-        setHandoff({
-          progress: smoothP,
-          brandDx: 0,
-          brandDy: 0,
-          brandScale: 1,
-          ctaDx: 0,
-          ctaDy: 0,
-          ctaScale: 1,
-          docked: smoothP >= 0.55,
-        });
+        const nextDocked = smoothP >= 0.55;
+        setHandoff((prev) =>
+          prev.progress === smoothP &&
+          prev.docked === nextDocked &&
+          prev.brandDx === 0 &&
+          prev.brandDy === 0 &&
+          prev.ctaDx === 0 &&
+          prev.ctaDy === 0
+            ? prev
+            : {
+                progress: smoothP,
+                brandDx: 0,
+                brandDy: 0,
+                brandScale: 1,
+                ctaDx: 0,
+                ctaDy: 0,
+                ctaScale: 1,
+                docked: nextDocked,
+              }
+        );
         return;
       }
 
@@ -405,13 +438,13 @@ export default function LandingExperience({
 
         {/* Dark Hero + Dual Journey Ribbon + 3-State Switch Narrative Wrapper */}
         <div className={styles.heroSwitchWrapper}>
-          <HeroSection
+          <MemoHeroSection
             copy={copy}
             lang={lang}
             currency={currency}
             startingPriceEgp={startingPriceEgp}
           />
-          <SwitchNarrative copy={copy} onToneChange={handleToneChange} />
+          <MemoSwitchNarrative copy={copy} onToneChange={handleToneChange} />
         </div>
 
         {/* Dual Showcases: Wedding Invitations (3:4) + Live Sample Suites (4:5) */}
@@ -422,7 +455,7 @@ export default function LandingExperience({
             subtitle={copy.templates.subtitle}
             aspect="landscape"
           >
-            <OccasionRows
+            <MemoOccasionRows
               templates={templates}
               toCard={templateToCard}
               copy={copy.templates}
@@ -430,7 +463,7 @@ export default function LandingExperience({
             />
           </EditorialShowcase>
 
-          <EditorialShowcase
+          <MemoEditorialShowcase
             id="save-the-dates"
             title={copy.samples.title}
             subtitle={copy.samples.subtitle}
@@ -440,19 +473,19 @@ export default function LandingExperience({
         </div>
 
         {/* 380svh Pinned Kinetic Manifesto with Light -> Dark Morph */}
-        <EditorialManifesto copy={copy} onToneChange={handleToneChange} />
+        <MemoEditorialManifesto copy={copy} onToneChange={handleToneChange} />
 
         {/* Lower Editorial Stack sliding upward over the Espresso Manifesto */}
         <div className={styles.lowerEditorialStack}>
-          <FeaturesBento copy={copy} />
-          <PricingReviewsSplit
+          <MemoFeaturesBento copy={copy} />
+          <MemoPricingReviewsSplit
             copy={copy}
             lang={lang}
             currency={currency}
             packages={pricing.packages}
             steps={pricing.steps}
           />
-          <FaqAccordion copy={copy} />
+          <MemoFaqAccordion copy={copy} />
           <LandingFooter
             brand={brand}
             copy={copy}
