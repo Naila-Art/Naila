@@ -106,6 +106,23 @@ test("guest import/export rules: headers, headerless column layouts, Egyptian ph
   assert.equal(twoCol[0].name, "Salma");
   assert.equal(twoCol[0].phone, "+201512345678");
 
+  // Preserves exact 1-based Excel row numbers when blank rows are interspersed
+  const withBlanks = parseSheet([
+    ["", ""],
+    ["الاسم", "الموبايل"],
+    ["", ""],
+    ["أحمد", "01001234567"],
+    ["", ""],
+    ["سارة", "01112345678"],
+  ]);
+  assert.deepEqual(
+    withBlanks.map((g) => ({ row: g.row, name: g.name })),
+    [
+      { row: 4, name: "أحمد" },
+      { row: 6, name: "سارة" },
+    ],
+  );
+
   // CSV parser handles BOM + semicolons
   assert.deepEqual(parseCsv("\uFEFFname;phone\r\nOmar;01001234567"), [
     ["name", "phone"],

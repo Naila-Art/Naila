@@ -27,8 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** Public template preview from the storefront, with bilingual floating bottom dock & live music switcher. */
 export default async function Page({ params }: Props) {
-  const template = await findTemplate((await params).id);
-  if (!template) notFound();
+  const { id } = await params;
   const [all, pricing, lang, music, musicMap] = await Promise.all([
     listTemplates(),
     getPricing(),
@@ -36,6 +35,8 @@ export default async function Page({ params }: Props) {
     listMusic(),
     getTemplateMusicMap(),
   ]);
+  const template = all.find((t) => t.id === id);
+  if (!template) notFound();
   const defaultTrackId = musicMap[template.id] ?? "";
   // Similar designs: same style first, then same occasion.
   const others = all.filter((t) => t.id !== template.id);

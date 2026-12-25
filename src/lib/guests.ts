@@ -91,10 +91,14 @@ const HEADERS: Record<"title" | "name" | "phone" | "message", RegExp> = {
  * 2 = name, phone; 1 = name.
  */
 export function parseSheet(rows: unknown[][]): ParsedGuest[] {
-  const nonEmpty = rows.filter((r) => r.some((c) => cell(c) !== ""));
+  const nonEmpty: { rowNum: number; cells: unknown[] }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.some((c) => cell(c) !== "")) nonEmpty.push({ rowNum: i + 1, cells: r });
+  }
   if (nonEmpty.length === 0) return [];
 
-  const header = nonEmpty[0].map(cell);
+  const header = nonEmpty[0].cells.map(cell);
   const col = { title: -1, name: -1, phone: -1, message: -1 };
   header.forEach((h, i) => {
     for (const key of Object.keys(HEADERS) as (keyof typeof HEADERS)[]) {
@@ -106,7 +110,10 @@ export function parseSheet(rows: unknown[][]): ParsedGuest[] {
   if (col.name !== -1) {
     dataRows = nonEmpty.slice(1);
   } else {
-    const width = Math.max(...nonEmpty.map((r) => r.length));
+    let width = 0;
+    for (const item of nonEmpty) {
+      if (item.cells.length > width) width = item.cells.length;
+    }
     if (width >= 4) Object.assign(col, { title: 0, name: 1, phone: 2, message: 3 });
     else if (width === 3) Object.assign(col, { title: 0, name: 1, phone: 2 });
     else if (width === 2) Object.assign(col, { name: 0, phone: 1 });
@@ -114,7 +121,7 @@ export function parseSheet(rows: unknown[][]): ParsedGuest[] {
   }
 
   const seen = new Set<string>();
-  return dataRows.map((r) => {
+  return dataRows.map(({ rowNum, cells: r }) => {
     const g = validateGuest(
       {
         title: col.title >= 0 ? r[col.title] : "",
@@ -122,7 +129,7 @@ export function parseSheet(rows: unknown[][]): ParsedGuest[] {
         phone: col.phone >= 0 ? r[col.phone] : "",
         message: col.message >= 0 ? r[col.message] : "",
       },
-      rows.indexOf(r) + 1,
+      rowNum,
     );
     const key = guestKey(g);
     if (!g.error && seen.has(key)) g.duplicate = true;

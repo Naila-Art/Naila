@@ -36,12 +36,21 @@ const load = cache(async (slug: string, token?: string) => {
   return { event, guest };
 });
 
+const DATE_FMT = {
+  ar: new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE }),
+  en: new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE }),
+} as const;
+
+const TIME_FMT = {
+  ar: new Intl.DateTimeFormat("ar-EG", { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE }),
+  en: new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE }),
+} as const;
+
 function formatDate(event: EventData) {
-  const locale = event.lang === "ar" ? "ar-EG" : "en-GB";
   const d = new Date(event.date);
   return {
-    date: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE }).format(d),
-    time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: TIME_ZONE }).format(d),
+    date: DATE_FMT[event.lang].format(d),
+    time: TIME_FMT[event.lang].format(d),
   };
 }
 
@@ -91,8 +100,10 @@ export default async function InvitationPage({ slug, token }: { slug: string; to
  * it's used for the client's own preview before payment (/c/{manageToken}/preview).
  */
 export async function InvitationView({ event, guest, preview }: { event: EventData; guest: Guest | null; preview?: boolean }) {
-  const template = event.samplePackage ? await sampleTemplate(event.category) : await getTemplate(event.templateId);
-  const ctx = await eventContext(event);
+  const [template, ctx] = await Promise.all([
+    event.samplePackage ? sampleTemplate(event.category) : getTemplate(event.templateId),
+    eventContext(event),
+  ]);
   const { date, time } = formatDate(event);
 
   return (

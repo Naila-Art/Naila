@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bad, readJson } from "@/lib/api";
 import { guestKey, MAX_GUESTS_PER_IMPORT, validateGuest } from "@/lib/guests";
-import { addGuests, deleteGuest, getEventByManageToken, getEventDashboard, updateGuestMessage } from "@/lib/store";
+import { addGuests, deleteGuest, getEventByManageToken, getEventDashboard, listGuests, updateGuestMessage } from "@/lib/store";
 import { eventContext } from "@/lib/event-context";
 
 type Ctx = { params: Promise<{ manageToken: string }> };
@@ -31,7 +31,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const { features } = await eventContext(event);
   if (features.namesLimit === 0) return bad("names_not_included", 403);
 
-  const { guests: existing } = await getEventDashboard(event.id);
+  const existing = await listGuests(event.id);
   const seen = new Set(existing.map(guestKey));
 
   const valid = [];

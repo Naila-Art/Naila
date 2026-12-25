@@ -74,8 +74,10 @@ function normalizeOptionalMapsUrl(raw: string): string | null {
   }
 }
 
+const CAIRO_DAY_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" });
+
 /** "YYYY-MM-DD" of an instant in Cairo, for comparing days. */
-const cairoDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date(iso));
+const cairoDay = (iso: string) => CAIRO_DAY_FMT.format(new Date(iso));
 
 /**
  * Validates the editable event details (storefront form and client page).
